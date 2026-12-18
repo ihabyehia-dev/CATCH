@@ -35,3 +35,19 @@ def test_license_metadata():
     assert (
         metadata.distribution("catch-testing").metadata["License-Expression"] == "MIT"
     )
+
+
+def test_package_declares_console_entry_point() -> None:
+    distribution = metadata.distribution("catch-testing")
+    commands = {
+        item.name: item.value
+        for item in distribution.entry_points
+        if item.group == "console_scripts"
+    }
+    assert commands["catch"] == "catch.cli:main"
+
+
+def test_package_exposes_pep561_marker() -> None:
+    from importlib.resources import files
+
+    assert files("catch").joinpath("py.typed").is_file()
