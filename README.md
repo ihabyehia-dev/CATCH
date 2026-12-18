@@ -18,7 +18,7 @@ A local-first, AI-powered software testing platform designed to generate meaning
 
 </div>
 
-> **Project status:** The Python package foundation and CLI entry point are implemented. Repository analysis, test execution, AI inference, the dashboard and native extensions remain planned. No package has been published.
+> **Project status:** The Python package foundation, CLI entry point and [Lens result models](docs/lens-schema.md) are implemented. Repository analysis, test execution, AI inference, the dashboard and native extensions remain planned. No package has been published.
 
 ## Vision
 
