@@ -22,5 +22,10 @@ Invalid roots raise a typed InvalidRepositoryError; inaccessible entries and
 directories instead produce diagnostics. Messages do not expose raw
 filesystem exception paths. Relative path strings and diagnostics are sorted.
 The option max_file_bytes is reserved for the subsequent parser; discovery
-does not open files or enforce parsing budgets. Whole-tree resource limits,
-configuration files and parallel discovery are future work.
+does not open files or enforce parsing budgets. Discovery also has a default 100,000-entry budget (including ignored and
+non-Python entries). Set max_entries to a positive integer up to 10,000,000.
+A directory that exceeds the remaining budget is not partially selected;
+discovery stops with a resource-limit diagnostic. Results from already
+completed directories are retained. This bounds enumerated entries, not
+total source bytes, parsing time, memory usage or adversarial filesystem
+behavior. Configuration files and parallel discovery remain future work.
