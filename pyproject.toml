@@ -63,3 +63,6 @@ pretty = true
 minversion = "8.0"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
+
+[tool.setuptools.package-data]
+catch = ["py.typed"]
