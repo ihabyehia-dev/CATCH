@@ -6,6 +6,7 @@ import fnmatch
 import os
 import stat
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 
 from catch.errors import InvalidPathReason, InvalidRepositoryError
@@ -35,6 +36,7 @@ DEFAULT_IGNORED_DIRECTORIES: frozenset[str] = frozenset(
 )
 DEFAULT_IGNORED_DIRECTORY_GLOBS = ("*.egg-info",)
 DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024
+DEFAULT_MAX_ENTRIES = 100_000
 
 
 @dataclass(frozen=True)
@@ -44,8 +46,11 @@ class DiscoveryOptions:
     )
     ignored_directory_globs: tuple[str, ...] = DEFAULT_IGNORED_DIRECTORY_GLOBS
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES
+    max_entries: int = DEFAULT_MAX_ENTRIES
 
     def __post_init__(self) -> None:
+        if not 1 <= self.max_entries <= 10_000_000:
+            raise ValueError("max_entries must be between 1 and 10000000")
         if self.max_file_bytes < 0:
             raise ValueError("max_file_bytes must not be negative")
 
@@ -108,6 +113,7 @@ def discover_python_files(root: Path, options: DiscoveryOptions) -> DiscoveryRes
     skipped: list[str] = []
     diagnostics: list[Diagnostic] = []
     stack = [root]
+    remaining = options.max_entries
     while stack:
         directory = stack.pop()
         relative = relative_posix(directory, root)
@@ -125,7 +131,22 @@ def discover_python_files(root: Path, options: DiscoveryOptions) -> DiscoveryRes
                     )
                 )
                 continue
-            entries = sorted(directory.iterdir(), key=lambda entry: entry.name)
+            # Consume at most the remaining budget plus a sentinel entry. If a
+            # directory does not fit, process none of it: selecting an arbitrary
+            # prefix would depend on filesystem enumeration order.
+            with os.scandir(directory) as scan:
+                names = [entry.name for entry in islice(scan, remaining + 1)]
+            if len(names) > remaining:
+                diagnostics.append(
+                    Diagnostic(
+                        DiagnosticCategory.RESOURCE_LIMIT,
+                        "repository entry budget exhausted; discovery incomplete",
+                        relative,
+                    )
+                )
+                break
+            remaining -= len(names)
+            entries = [directory / name for name in sorted(names)]
         except (OSError, RuntimeError, ValueError):
             diagnostics.append(
                 Diagnostic(

@@ -235,3 +235,46 @@ def test_windows_junction_is_not_followed(tmp_path):
         assert discovered.diagnostics[0].category is DiagnosticCategory.SKIPPED_SYMLINK
     finally:
         junction.rmdir()
+
+
+def test_exact_entry_budget_is_complete(tmp_path):
+    write(tmp_path, "a.py", "")
+    write(tmp_path, "b.py", "")
+    result = discover_python_files(tmp_path, DiscoveryOptions(max_entries=2))
+    assert [item.name for item in result.files] == ["a.py", "b.py"]
+    assert result.diagnostics == ()
+
+
+def test_wide_directory_is_not_arbitrarily_truncated(tmp_path):
+    for name in ("b.py", "a.py", "c.py"):
+        write(tmp_path, name, "")
+    result = discover_python_files(tmp_path, DiscoveryOptions(max_entries=2))
+    assert result.files == ()
+    assert len(result.diagnostics) == 1
+    assert result.diagnostics[0].category is DiagnosticCategory.RESOURCE_LIMIT
+    assert result.diagnostics[0].path == "."
+
+
+def test_global_budget_retains_completed_directories(tmp_path):
+    write(tmp_path, "a.py", "")
+    write(tmp_path, "pkg/one.py", "")
+    write(tmp_path, "pkg/two.py", "")
+    result = discover_python_files(tmp_path, DiscoveryOptions(max_entries=3))
+    assert [item.name for item in result.files] == ["a.py"]
+    assert result.diagnostics[0].category is DiagnosticCategory.RESOURCE_LIMIT
+    assert result.diagnostics[0].path == "pkg"
+
+
+def test_ignored_and_non_python_entries_count_toward_budget(tmp_path):
+    write(tmp_path, ".git/ignored.py", "")
+    write(tmp_path, "notes.txt", "")
+    write(tmp_path, "a.py", "")
+    result = discover_python_files(tmp_path, DiscoveryOptions(max_entries=2))
+    assert result.files == ()
+    assert result.diagnostics[0].category is DiagnosticCategory.RESOURCE_LIMIT
+
+
+@pytest.mark.parametrize("limit", [0, -1, 10_000_001])
+def test_invalid_entry_budget_rejected(limit):
+    with pytest.raises(ValueError, match="max_entries"):
+        DiscoveryOptions(max_entries=limit)

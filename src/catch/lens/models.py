@@ -22,6 +22,7 @@ class DiagnosticCategory(StrEnum):
     TOO_LARGE = "too-large"
     SKIPPED_SYMLINK = "skipped-symlink"
     UNREADABLE_DIRECTORY = "unreadable-directory"
+    RESOURCE_LIMIT = "resource-limit"
 
 
 @dataclass(frozen=True)
