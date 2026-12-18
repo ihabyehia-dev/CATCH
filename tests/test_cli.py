@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 import pytest
@@ -48,7 +49,7 @@ def test_unknown_argument() -> None:
 
 
 def test_installed_console_script() -> None:
-    executable = Path(sys.executable).parent / (
+    executable = Path(sysconfig.get_path("scripts")) / (
         "catch.exe" if sys.platform == "win32" else "catch"
     )
     assert executable.is_file()
