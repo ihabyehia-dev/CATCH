@@ -8,7 +8,7 @@
 
 A local-first, AI-powered software testing platform designed to generate meaningful tests, uncover hidden defects, and evaluate how software behaves when things go wrong.
 
-![Status](https://img.shields.io/badge/status-pre--development-orange)
+![Status](https://img.shields.io/badge/status-foundation-orange)
 ![Python](https://img.shields.io/badge/core-Python-3776AB?logo=python&logoColor=white)
 ![Rust](https://img.shields.io/badge/native_engine-Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/interface-TypeScript-3178C6?logo=typescript&logoColor=white)
@@ -18,7 +18,7 @@ A local-first, AI-powered software testing platform designed to generate meaning
 
 </div>
 
-> **Project status:** Pre-development. This repository documents the intended architecture and roadmap. The testing engine, dashboard, native extensions and distribution packages are not yet implemented or available.
+> **Project status:** The Python package foundation and CLI entry point are implemented. Repository analysis, test execution, AI inference, the dashboard and native extensions remain planned. No package has been published.
 
 ## Vision
 
@@ -133,9 +133,21 @@ Milestones are planned, not delivery commitments.
 
 ## Getting started
 
-CATCH is currently in pre-development. There is no supported installation command or executable release yet.
+CATCH requires Python 3.12 or newer. Install the development package from a trusted checkout in an isolated environment:
 
-Follow the [repository](https://github.com/ihabyehia-dev/CATCH) for development updates. Installation instructions, system requirements and examples will be published once a working version is available.
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+catch --version
+catch --help
+```
+
+On Windows PowerShell, use `.venv\Scripts\python.exe -m pip install -e ".[dev]"` and `.venv\Scripts\catch.exe --version` without activating the environment.
+
+The distribution is named `catch-testing`; the import package and console command are both `catch`. No package has been published to PyPI. The CLI currently provides version and help commands only.
+
+Development checks: `python -m ruff check .`, `python -m ruff format --check .`, `python -m mypy src`, and `python -m pytest -q`. The CI matrix covers Ubuntu and Windows with Python 3.12 and 3.13.
 
 ## Contributing
 
