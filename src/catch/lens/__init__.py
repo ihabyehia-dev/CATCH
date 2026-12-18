@@ -1,4 +1,4 @@
-"""Lens result models and deterministic repository discovery."""
+"""Lens result models, repository discovery and Python parsing."""
 
 from catch.lens.discovery import (
     DEFAULT_IGNORED_DIRECTORIES,
@@ -20,6 +20,7 @@ from catch.lens.models import (
     SourceFile,
     SourceKind,
 )
+from catch.lens.parser import ParsedFile, parse_file, parse_source
 
 __all__ = [
     "DEFAULT_IGNORED_DIRECTORIES",
@@ -32,10 +33,13 @@ __all__ = [
     "DiscoveryResult",
     "FunctionInfo",
     "ImportInfo",
+    "ParsedFile",
     "RepositoryAnalysis",
     "RepositoryStatistics",
     "SourceFile",
     "SourceKind",
     "discover_python_files",
+    "parse_file",
+    "parse_source",
     "validate_root",
 ]
