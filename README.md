@@ -18,7 +18,7 @@ A local-first, AI-powered software testing platform designed to generate meaning
 
 </div>
 
-> **Project status:** The Python package foundation, CLI entry point, [Lens result models](docs/lens-schema.md), [repository discovery](docs/lens-discovery.md) and [Python AST parsing](docs/lens-parser.md) are implemented. Full repository analysis, test execution, AI inference, the dashboard and native extensions remain planned. No package has been published.
+> **Project status:** The Python package foundation, CLI entry point, [Lens result models](docs/lens-schema.md), [repository discovery](docs/lens-discovery.md) and [Python AST parsing](docs/lens-parser.md) are implemented, together with the [repository analysis API](docs/lens-analysis.md). Test execution, AI inference, the dashboard and native extensions remain planned. No package has been published.
 
 ## Vision
 
