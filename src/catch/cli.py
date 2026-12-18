@@ -1,21 +1,112 @@
-"""Command-line entry point for the package foundation."""
+"""Command line interface with stable exit codes (0, 2, 3, 4)."""
 
 from __future__ import annotations
 
 import argparse
+import json
+import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from catch import __version__
+from catch.errors import InvalidRepositoryError
+from catch.lens import RepositoryAnalysis, analyze_repository
+from catch.lens.models import Diagnostic
+
+EXIT_OK = 0
+EXIT_USAGE = 2
+EXIT_INVALID_PATH = 3
+EXIT_DIAGNOSTICS = 4
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="catch",
+        description="CATCH - deterministic static Python repository analysis.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="show the installed version and exit",
+    )
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+    analyze = subparsers.add_parser("analyze", help="analyse a Python repository")
+    analyze.add_argument("path", metavar="PATH", help="repository root directory")
+    analyze.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    return parser
+
+
+def _safe_text(value: str) -> str:
+    """Escape control characters (including terminal escapes) in untrusted text."""
+    return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in value)
+
+
+def _format_diagnostic(diagnostic: Diagnostic) -> str:
+    location = _safe_text(diagnostic.path or "<repository>")
+    if diagnostic.line is not None:
+        location += f":{diagnostic.line}"
+        if diagnostic.column is not None:
+            location += f":{diagnostic.column}"
+    return (
+        f"  [{diagnostic.category.value}] {location}: {_safe_text(diagnostic.message)}"
+    )
+
+
+def render_text(analysis: RepositoryAnalysis, display_path: str) -> str:
+    stats = analysis.statistics
+    lines = [
+        "CATCH repository analysis",
+        f"path: {_safe_text(display_path)}",
+        f"files: {stats.files_total} (source: {stats.files_source}, test: {stats.files_test})",
+        f"lines: {stats.lines_total}",
+        f"functions: {stats.functions_total}",
+        f"classes: {stats.classes_total}",
+        f"imports: {stats.imports_total}",
+        f"diagnostics: {stats.diagnostics_total}",
+        f"skipped: {stats.skipped_paths_total}",
+    ]
+    lines.extend(_format_diagnostic(item) for item in analysis.diagnostics)
+    for source_file in analysis.files:
+        lines.extend(_format_diagnostic(item) for item in source_file.diagnostics)
+    return "\n".join(lines)
+
+
+def render_json(analysis: RepositoryAnalysis) -> str:
+    return json.dumps(analysis.to_dict(), indent=2, sort_keys=True, ensure_ascii=True)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="catch",
-        description="CATCH software testing toolkit (package foundation).",
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_usage(sys.stderr)
+        print(
+            "catch: error: a command is required (try 'catch analyze PATH')",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    try:
+        analysis = analyze_repository(Path(args.path))
+    except InvalidRepositoryError as exc:
+        print(
+            f"catch: error: {exc.message}: {_safe_text(str(exc.path))}", file=sys.stderr
+        )
+        return EXIT_INVALID_PATH
+    print(
+        render_json(analysis)
+        if args.format == "json"
+        else render_text(analysis, args.path)
     )
-    parser.add_argument(
-        "--version", action="version", version=f"%(prog)s {__version__}"
-    )
-    parser.parse_args(argv)
-    parser.print_help()
-    return 0
+    return EXIT_DIAGNOSTICS if analysis.has_diagnostics else EXIT_OK
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
