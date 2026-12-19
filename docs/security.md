@@ -49,3 +49,4 @@ reviewable. Prompt delimiters alone are not a security boundary.
 Release workflows should use read-only default permissions, reviewed action
 versions and reproducible dependencies. Package provenance and independent
 security evaluation are future work.
+\n## Phase 2B static metrics\n\n`catch metrics` uses the same bounded, non-executing Python source reader as\n`catch analyze`. Complexity and exception classifications are syntactic\nheuristics, not runtime safety guarantees. The metrics report has no global\nwall-clock, memory or aggregate byte limit.\n
