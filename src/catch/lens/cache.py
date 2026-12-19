@@ -11,10 +11,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+from catch.lens.control_flow import ComplexityFact, ControlFlowAnalysis, FlowFact
 from catch.lens.models import ClassInfo, FunctionInfo, ImportInfo
 from catch.lens.parser import ParsedFile
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 MAX_CACHE_BYTES = 1_048_576
 MAX_CACHE_ENTRIES = 2048
 
@@ -71,7 +72,26 @@ class AnalysisCache:
                 raise ValueError("invalid line count")
             if any(type(v) is not int or v < 0 for f in functions for v in (f.line, f.end_line)):
                 raise ValueError("invalid function line")
-            result = ParsedFile(count, functions, classes, imports, ())
+            flow_data = payload["control_flow"]
+            if not isinstance(flow_data, dict):
+                raise ValueError("invalid control flow")
+            flow = ControlFlowAnalysis(
+                tuple(FlowFact(**item) for item in flow_data["facts"]),
+                tuple(
+                    ComplexityFact(
+                        item["qualified_name"], item["line"], item["end_line"],
+                        item["is_async"], item["complexity"], item["threshold"]
+                    )
+                    for item in flow_data["functions"]
+                ),
+                flow_data["module_complexity"],
+                flow_data["threshold"],
+            )
+            if any(type(value) is not int or value < 0 for value in (
+                flow.module_complexity, flow.threshold
+            )):
+                raise ValueError("invalid complexity")
+            result = ParsedFile(count, functions, classes, imports, (), flow)
             self.hits += 1
             return result
         except (OSError, ValueError, TypeError, KeyError, UnicodeError, OverflowError):
@@ -81,13 +101,14 @@ class AnalysisCache:
     def put(self, raw: bytes, display_path: str, parsed: ParsedFile) -> None:
         # Error results are intentionally not cached: permissions and other
         # environmental failures must be re-evaluated on every analysis.
-        if parsed.diagnostics:
+        if parsed.diagnostics or parsed.control_flow is None:
             return
         key = self._key(raw, display_path)
         payload = {
             "key": key,
             "result": {
                 "line_count": parsed.line_count,
+                "control_flow": parsed.control_flow.to_dict() if parsed.control_flow else None,
                 "functions": [f.to_dict() for f in parsed.functions],
                 "classes": [c.to_dict() for c in parsed.classes],
                 "imports": [
