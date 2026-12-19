@@ -146,11 +146,12 @@ catch --version
 catch --help
 catch analyze .
 catch analyze . --format json
+catch analyze . --format envelope
 ```
 
 On Windows PowerShell, use `.venv\Scripts\python.exe -m pip install -e ".[dev]"` and `.venv\Scripts\catch.exe --version` without activating the environment.
 
-The distribution is named `catch-testing`; the import package and console command are both `catch`. No package has been published to PyPI. The CLI provides version, help and repository analysis with text or versioned JSON reports. Exit codes: 0 clean analysis, 2 usage error, 3 invalid path, 4 analysis completed with diagnostics. Run the installed command from a trusted working directory and pass the repository path as data.
+The distribution is named `catch-testing`; the import package and console command are both `catch`. No package has been published to PyPI. The CLI provides version, help and repository analysis with text, versioned JSON, or a content-addressed JSON envelope. The envelope SHA-256 digest hashes the canonical serialized analysis report; it is not a hash of all source bytes and is not a security signature. Exit codes: 0 clean analysis, 2 usage error, 3 invalid path, 4 analysis completed with diagnostics. Run the installed command from a trusted working directory and pass the repository path as data.
 
 Development checks: `python -m ruff check .`, `python -m ruff format --check .`, `python -m mypy src`, and `python -m pytest -q`. The CI matrix covers Ubuntu and Windows with Python 3.12 and 3.13.
 
