@@ -11,6 +11,7 @@ from pathlib import Path
 from catch import __version__
 from catch.errors import InvalidRepositoryError
 from catch.lens import RepositoryAnalysis, analyze_repository
+from catch.lens.envelope import AnalysisEnvelope
 from catch.lens.models import Diagnostic
 
 EXIT_OK = 0
@@ -35,9 +36,9 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("path", metavar="PATH", help="repository root directory")
     analyze.add_argument(
         "--format",
-        choices=("text", "json"),
+        choices=("text", "json", "envelope"),
         default="text",
-        help="output format (default: text)",
+        help="output format (default: text; envelope adds a SHA-256 report digest)",
     )
     return parser
 
@@ -100,11 +101,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"catch: error: {exc.message}: {_safe_text(str(exc.path))}", file=sys.stderr
         )
         return EXIT_INVALID_PATH
-    print(
-        render_json(analysis)
-        if args.format == "json"
-        else render_text(analysis, args.path)
-    )
+    if args.format == "json":
+        output = render_json(analysis)
+    elif args.format == "envelope":
+        output = json.dumps(
+            AnalysisEnvelope.from_analysis(analysis).to_dict(),
+            indent=2,
+            sort_keys=True,
+            ensure_ascii=True,
+        )
+    else:
+        output = render_text(analysis, args.path)
+    print(output)
     return EXIT_DIAGNOSTICS if analysis.has_diagnostics else EXIT_OK
 
 
