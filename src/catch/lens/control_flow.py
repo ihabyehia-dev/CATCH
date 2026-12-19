@@ -211,8 +211,8 @@ def analyze_control_flow(source: str, *, threshold: int = 10) -> ControlFlowAnal
                 FlowFact(
                     kind,
                     location.lineno,
-                    location.col_offset,
-                    location.end_lineno or location.lineno,
+                    getattr(location, "col_offset", 0),
+                    getattr(location, "end_lineno", None) or location.lineno,
                     owner,
                     detail,
                 )
