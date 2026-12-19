@@ -51,7 +51,7 @@ class CatchConfig:
         for key in ("ignored_directories", "ignored_directory_globs", "ignored_files"):
             patterns = getattr(self, key)
             if not isinstance(patterns, tuple) or any(
-                not isinstance(pattern, str) or not pattern or "\\x00" in pattern
+                not isinstance(pattern, str) or not pattern or chr(0) in pattern
                 for pattern in patterns
             ):
                 raise ConfigurationError(f"{key} must contain nonempty strings")
