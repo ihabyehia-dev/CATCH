@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from catch import __version__
+from catch.config import ConfigurationError, load_config
 from catch.errors import InvalidRepositoryError
 from catch.lens import RepositoryAnalysis, analyze_repository
 from catch.lens.envelope import AnalysisEnvelope
@@ -41,6 +42,10 @@ def build_parser() -> argparse.ArgumentParser:
         default="text",
         help="output format (default: text; envelope adds a SHA-256 report digest)",
     )
+    for command in (analyze,):
+        command.add_argument("--config", type=Path, help="explicit catch.toml path")
+        command.add_argument("--max-file-bytes", type=int)
+        command.add_argument("--max-entries", type=int)
     metrics = subparsers.add_parser(
         "metrics", help="report static branch, exception and complexity facts"
     )
@@ -51,6 +56,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=10,
         help="flag functions with complexity above this positive integer",
     )
+    metrics.add_argument("--config", type=Path, help="explicit catch.toml path")
+    metrics.add_argument("--max-file-bytes", type=int)
+    metrics.add_argument("--max-entries", type=int)
     return parser
 
 
@@ -108,12 +116,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "metrics" and args.threshold < 1:
         parser.error("--threshold must be positive")
     try:
+        overrides = {
+            key: value
+            for key, value in {
+                "max_file_bytes": args.max_file_bytes,
+                "max_entries": args.max_entries,
+            }.items()
+            if value is not None
+        }
+        config = load_config(
+            Path(args.path), config_file=args.config, overrides=overrides
+        )
         if args.command == "metrics":
             report = analyze_repository_control_flow(
-                Path(args.path), threshold=args.threshold
+                Path(args.path),
+                threshold=args.threshold,
+                options=config.discovery_options(),
             )
         else:
-            analysis = analyze_repository(Path(args.path))
+            analysis = analyze_repository(
+                Path(args.path), options=config.discovery_options()
+            )
+    except ConfigurationError as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_USAGE
     except InvalidRepositoryError as exc:
         print(
             f"catch: error: {exc.message}: {_safe_text(str(exc.path))}", file=sys.stderr
