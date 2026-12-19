@@ -5,6 +5,7 @@ Cache data is untrusted JSON. Failed reads/writes are treated as cache misses.
 from __future__ import annotations
 
 import hashlib
+from contextlib import suppress
 import json
 import os
 import sys
@@ -145,7 +146,5 @@ class AnalysisCache:
             pass
         finally:
             if temporary is not None:
-                try:
+                with suppress(OSError):
                     os.unlink(temporary)
-                except OSError:
-                    pass
