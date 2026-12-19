@@ -23,6 +23,16 @@ class DiagnosticCategory(StrEnum):
     SKIPPED_SYMLINK = "skipped-symlink"
     UNREADABLE_DIRECTORY = "unreadable-directory"
     RESOURCE_LIMIT = "resource-limit"
+    INVALID_SOURCE_ROOT = "invalid-source-root"
+    DUPLICATE_SOURCE_ROOT = "duplicate-source-root"
+    DUPLICATE_INPUT = "duplicate-input"
+    INVALID_SOURCE_PATH = "invalid-source-path"
+    UNSUPPORTED_SOURCE_LAYOUT = "unsupported-source-layout"
+    INVALID_MODULE_NAME = "invalid-module-name"
+    UNSAFE_MODULE_PATH = "unsafe-module-path"
+    AMBIGUOUS_MODULE = "ambiguous-module"
+    PACKAGE_MODULE_CONFLICT = "package-module-conflict"
+    INVALID_RELATIVE_IMPORT = "invalid-relative-import"
 
 
 @dataclass(frozen=True)

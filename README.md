@@ -122,6 +122,9 @@ No performance results are available yet.
 ## Roadmap
 
 - [ ] **Foundation:** Define interfaces, result schemas, repository analysis and baseline execution.
+  - [x] Typed Lens results, deterministic discovery and AST parsing.
+  - [x] Repository aggregation and text/JSON analysis CLI.
+  - [ ] Sandboxed baseline execution.
 - [ ] **Testing intelligence:** Integrate local inference, targeted test generation and validation.
 - [ ] **Verification:** Add coverage, mutation testing, property-based testing and failure analysis.
 - [ ] **Performance:** Profile real workloads, implement caching and parallel execution, evaluate Rust acceleration.
@@ -141,13 +144,26 @@ source .venv/bin/activate
 python -m pip install -e ".[dev]"
 catch --version
 catch --help
+catch analyze .
+catch analyze . --format json
 ```
 
 On Windows PowerShell, use `.venv\Scripts\python.exe -m pip install -e ".[dev]"` and `.venv\Scripts\catch.exe --version` without activating the environment.
 
-The distribution is named `catch-testing`; the import package and console command are both `catch`. No package has been published to PyPI. The CLI currently provides version and help commands only.
+The distribution is named `catch-testing`; the import package and console command are both `catch`. No package has been published to PyPI. The CLI provides version, help and repository analysis with text or versioned JSON reports. Exit codes: 0 clean analysis, 2 usage error, 3 invalid path, 4 analysis completed with diagnostics. Run the installed command from a trusted working directory and pass the repository path as data.
 
 Development checks: `python -m ruff check .`, `python -m ruff format --check .`, `python -m mypy src`, and `python -m pytest -q`. The CI matrix covers Ubuntu and Windows with Python 3.12 and 3.13.
+
+## Documentation
+
+- [Architecture and implemented Lens pipeline](docs/architecture.md)
+- [Engineering decisions](docs/decisions.md)
+- [Security boundaries and future requirements](docs/security.md)
+- [Development and verification commands](docs/development.md)
+- [Limitations and next steps](docs/limitations.md)
+
+The static analysis foundation is not an automated testing engine yet. No live
+AI evaluation, sandboxed test execution or performance benchmark is claimed.
 
 ## Contributing
 
