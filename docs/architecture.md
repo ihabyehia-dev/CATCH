@@ -1,6 +1,6 @@
 # Architecture
 
-Phase 1 implements Lens and its CLI; the remaining modules are design intent.
+CATCH implements a deterministic, non-executing Python Lens pipeline, including the Phase 2A dependency API and versioned report envelopes. Test execution and AI modules remain design intent.
 
 ## Package layout
 
@@ -26,6 +26,10 @@ src/catch/
 4. Extract functions, nested and async definitions, classes, directly defined
    methods and syntactic imports (one entry per imported name).
 5. Classify files, aggregate counters and produce an immutable result.
+6. Optionally build a module index, resolve local imports, construct a dependency
+   graph and compute cyclic SCC groups through `analyze_dependencies`.
+7. Optionally wrap the base analysis report in a SHA-256 versioned envelope.
+   The digest covers serialized report facts, not raw source contents.
 
 `catch.lens.analyze_repository(root, options=...)` returns a
 `RepositoryAnalysis`; an invalid root raises `InvalidRepositoryError`.
@@ -69,6 +73,16 @@ See [security](security.md) for limitations with concurrent filesystem changes.
 A file is classified as test if its name starts with test_ and ends with .py,
 ends with _test.py, is conftest.py, or any parent component is tests, test or
 testing. A top-level testing.py remains source.
+
+## Additional implemented interfaces
+
+- `catch.lens.analyze_dependencies(root)` returns repository facts, a module
+  index, import resolutions, a dependency graph, and SCC groups. Possible edges
+  are not promoted to confirmed edges; see [dependency analysis](lens-dependencies.md).
+- `catch.lens.envelope.AnalysisEnvelope.from_analysis(analysis)` wraps a base
+  `RepositoryAnalysis` with a deterministic digest and a verification method.
+  The CLI exposes this as `catch analyze PATH --format envelope`.
+- The existing v1 `RepositoryAnalysis.to_dict()` format remains unchanged.
 
 ## Planned modules
 
