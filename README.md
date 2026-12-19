@@ -8,17 +8,32 @@
 
 A local-first, AI-powered software testing platform designed to generate meaningful tests, uncover hidden defects, and evaluate how software behaves when things go wrong.
 
-![Status](https://img.shields.io/badge/status-foundation-orange)
+![Status](https://img.shields.io/badge/status-early%20alpha-orange)
+![CI](https://github.com/ihabyehia-dev/CATCH/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/core-Python-3776AB?logo=python&logoColor=white)
-![Rust](https://img.shields.io/badge/native_engine-Rust-CE422B?logo=rust&logoColor=white)
-![TypeScript](https://img.shields.io/badge/interface-TypeScript-3178C6?logo=typescript&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 [Vision](#vision) · [Capabilities](#planned-capabilities) · [Architecture](#proposed-architecture) · [Roadmap](#roadmap) · [Contributing](#contributing)
 
 </div>
 
-> **Project status:** The Python package foundation, CLI entry point, [Lens result models](docs/lens-schema.md), [repository discovery](docs/lens-discovery.md) and [Python AST parsing](docs/lens-parser.md) are implemented, together with the [repository analysis API](docs/lens-analysis.md). Test execution, AI inference, the dashboard and native extensions remain planned. No package has been published.
+> **Project status — early alpha:** CATCH currently provides deterministic, non-executing Python source analysis: repository discovery, bounded AST parsing, typed result models, module indexing, conservative local import resolution, dependency graphs, circular dependency groups, and versioned SHA-256 report envelopes. The CLI supports repository summaries in text, JSON, and envelope formats. Dependency analysis is currently a Python API, not a CLI subcommand. **CATCH does not yet execute tests, generate AI tests, measure coverage, or provide a dashboard.** No package has been published.
+
+## What works today
+
+| Feature | Access | Status |
+| --- | --- | --- |
+| Python repository discovery and AST facts | `catch analyze PATH` / Python API | Implemented |
+| Versioned JSON report | `catch analyze PATH --format json` | Implemented |
+| SHA-256 report envelope | `catch analyze PATH --format envelope` | Implemented |
+| Local module index and import resolution | `catch.lens.analyze_dependencies(PATH)` | Implemented |
+| Dependency graph and cyclic SCC groups | `catch.lens.analyze_dependencies(PATH)` | Implemented |
+| Branch/exception/complexity metrics | — | Planned |
+| Sandboxed test execution, AI generation, coverage, mutation testing | — | Planned |
+
+The envelope digest identifies the canonical **analysis report**, not the raw repository tree. It is not a cryptographic signature or evidence that all files were successfully analyzed. Import resolution is intentionally conservative: possible dependencies are kept separate from confirmed edges, and static cycles are not proof of runtime import failures.
+
+See [dependency analysis](docs/lens-dependencies.md), [limitations](docs/limitations.md), and [security](docs/security.md) for precise behavior and boundaries.
 
 ## Vision
 
@@ -124,6 +139,8 @@ No performance results are available yet.
 - [ ] **Foundation:** Define interfaces, result schemas, repository analysis and baseline execution.
   - [x] Typed Lens results, deterministic discovery and AST parsing.
   - [x] Repository aggregation and text/JSON analysis CLI.
+  - [x] Static module indexing, import resolution, dependency graph and cyclic SCC detection.
+  - [x] Versioned, content-addressed analysis envelopes.
   - [ ] Sandboxed baseline execution.
 - [ ] **Testing intelligence:** Integrate local inference, targeted test generation and validation.
 - [ ] **Verification:** Add coverage, mutation testing, property-based testing and failure analysis.
@@ -133,6 +150,18 @@ No performance results are available yet.
 - [ ] **Stable release:** Publish supported packages and address beta feedback.
 
 Milestones are planned, not delivery commitments.
+
+## Dependency analysis (Python API)
+
+```python
+from catch.lens import analyze_dependencies
+
+result = analyze_dependencies(".")
+print(result.graph.to_dict())
+print(result.circular.cycles)
+```
+
+The graph distinguishes confirmed and possible edges. See [the dependency analysis contract](docs/lens-dependencies.md).
 
 ## Getting started
 
@@ -158,12 +187,13 @@ Development checks: `python -m ruff check .`, `python -m ruff format --check .`,
 ## Documentation
 
 - [Architecture and implemented Lens pipeline](docs/architecture.md)
+- [Dependency analysis API and certainty rules](docs/lens-dependencies.md)
 - [Engineering decisions](docs/decisions.md)
 - [Security boundaries and future requirements](docs/security.md)
 - [Development and verification commands](docs/development.md)
 - [Limitations and next steps](docs/limitations.md)
 
-The static analysis foundation is not an automated testing engine yet. No live
+The current static analyzer is not an automated testing engine yet. No live
 AI evaluation, sandboxed test execution or performance benchmark is claimed.
 
 ## Contributing
