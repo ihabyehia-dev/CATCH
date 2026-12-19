@@ -10,9 +10,21 @@ from pathlib import Path
 from typing import Any
 
 from catch.config import CatchConfig
-from catch.lens.discovery import discover_python_files, is_link, relative_posix, validate_root
-from catch.lens.models import Diagnostic, DiagnosticCategory, RepositoryAnalysis, RepositoryStatistics, SourceFile, SourceKind
 from catch.lens.analyzer import classify_path
+from catch.lens.discovery import (
+    discover_python_files,
+    is_link,
+    relative_posix,
+    validate_root,
+)
+from catch.lens.models import (
+    Diagnostic,
+    DiagnosticCategory,
+    RepositoryAnalysis,
+    RepositoryStatistics,
+    SourceFile,
+    SourceKind,
+)
 from catch.lens.parser import decode_source, parse_source
 
 
