@@ -1,4 +1,5 @@
 """Repository-wide bounded static analysis, separate from legacy schema v1."""
+
 from __future__ import annotations
 
 import ast
@@ -61,14 +62,21 @@ class BudgetResult:
         }
 
 
-def _limit(diagnostics: list[Diagnostic], exceeded: list[str], name: str, path: str | None = None) -> None:
+def _limit(
+    diagnostics: list[Diagnostic],
+    exceeded: list[str],
+    name: str,
+    path: str | None = None,
+) -> None:
     if name not in exceeded:
         exceeded.append(name)
-        diagnostics.append(Diagnostic(
-            DiagnosticCategory.RESOURCE_LIMIT,
-            f"{name} budget exhausted; analysis incomplete",
-            path,
-        ))
+        diagnostics.append(
+            Diagnostic(
+                DiagnosticCategory.RESOURCE_LIMIT,
+                f"{name} budget exhausted; analysis incomplete",
+                path,
+            )
+        )
 
 
 def analyze_repository_bounded(root: Path | str, config: CatchConfig) -> BudgetResult:
@@ -92,16 +100,25 @@ def analyze_repository_bounded(root: Path | str, config: CatchConfig) -> BudgetR
         _limit(diagnostics, exceeded, "max_entries")
 
     candidates = discovery.files
-    if config.max_discovered_files is not None and discovered > config.max_discovered_files:
+    if (
+        config.max_discovered_files is not None
+        and discovered > config.max_discovered_files
+    ):
         _limit(diagnostics, exceeded, "max_discovered_files")
-        candidates = candidates[:config.max_discovered_files]
+        candidates = candidates[: config.max_discovered_files]
 
     for path in candidates:
         relative = relative_posix(path, directory)
-        if config.max_duration_seconds is not None and time.monotonic() - started >= config.max_duration_seconds:
+        if (
+            config.max_duration_seconds is not None
+            and time.monotonic() - started >= config.max_duration_seconds
+        ):
             _limit(diagnostics, exceeded, "max_duration_seconds", relative)
             break
-        if config.max_analyzed_files is not None and analyzed >= config.max_analyzed_files:
+        if (
+            config.max_analyzed_files is not None
+            and analyzed >= config.max_analyzed_files
+        ):
             _limit(diagnostics, exceeded, "max_analyzed_files", relative)
             break
         if config.max_ast_nodes is not None and node_count >= config.max_ast_nodes:
@@ -112,22 +129,55 @@ def analyze_repository_bounded(root: Path | str, config: CatchConfig) -> BudgetR
             break
         try:
             info = path.lstat()
-            if is_link(info) or not stat.S_ISREG(info.st_mode) or path.resolve(strict=True) != path:
-                diagnostics.append(Diagnostic(DiagnosticCategory.SKIPPED_SYMLINK, "file changed or is a link; not followed", relative))
+            if (
+                is_link(info)
+                or not stat.S_ISREG(info.st_mode)
+                or path.resolve(strict=True) != path
+            ):
+                diagnostics.append(
+                    Diagnostic(
+                        DiagnosticCategory.SKIPPED_SYMLINK,
+                        "file changed or is a link; not followed",
+                        relative,
+                    )
+                )
                 continue
             if info.st_size > config.max_file_bytes:
-                diagnostics.append(Diagnostic(DiagnosticCategory.TOO_LARGE, "file exceeds max_file_bytes", relative))
+                diagnostics.append(
+                    Diagnostic(
+                        DiagnosticCategory.TOO_LARGE,
+                        "file exceeds max_file_bytes",
+                        relative,
+                    )
+                )
                 continue
-            remaining = config.max_total_bytes - read_bytes if config.max_total_bytes is not None else config.max_file_bytes
+            remaining = (
+                config.max_total_bytes - read_bytes
+                if config.max_total_bytes is not None
+                else config.max_file_bytes
+            )
             if info.st_size > remaining:
                 _limit(diagnostics, exceeded, "max_total_bytes", relative)
                 break
-            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            flags = (
+                os.O_RDONLY
+                | getattr(os, "O_BINARY", 0)
+                | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_NONBLOCK", 0)
+            )
             fd = os.open(path, flags)
             try:
                 opened = os.fstat(fd)
-                if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(info, opened):
-                    diagnostics.append(Diagnostic(DiagnosticCategory.UNREADABLE, "source changed before opening", relative))
+                if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(
+                    info, opened
+                ):
+                    diagnostics.append(
+                        Diagnostic(
+                            DiagnosticCategory.UNREADABLE,
+                            "source changed before opening",
+                            relative,
+                        )
+                    )
                     continue
                 with os.fdopen(fd, "rb", closefd=False) as stream:
                     raw = stream.read(min(config.max_file_bytes, remaining) + 1)
@@ -140,13 +190,23 @@ def analyze_repository_bounded(root: Path | str, config: CatchConfig) -> BudgetR
                 diagnostics.append(Diagnostic(DiagnosticCategory.TOO_LARGE, "file exceeds max_file_bytes", relative))
                 continue
         except (OSError, RuntimeError, ValueError):
-            diagnostics.append(Diagnostic(DiagnosticCategory.UNREADABLE, "source could not be read", relative))
+            diagnostics.append(
+                Diagnostic(
+                    DiagnosticCategory.UNREADABLE, "source could not be read", relative
+                )
+            )
             continue
 
         read_bytes += len(raw)
         text, error = decode_source(raw)
         if text is None:
-            diagnostics.append(Diagnostic(DiagnosticCategory.UNDECODABLE, error.message if error else "invalid encoding", relative))
+            diagnostics.append(
+                Diagnostic(
+                    DiagnosticCategory.UNDECODABLE,
+                    error.message if error else "invalid encoding",
+                    relative,
+                )
+            )
             analyzed += 1
             continue
         try:
@@ -154,19 +214,32 @@ def analyze_repository_bounded(root: Path | str, config: CatchConfig) -> BudgetR
             count = sum(1 for _ in ast.walk(tree))
         except (SyntaxError, RecursionError, ValueError, UnicodeError):
             count = 0
-        if config.max_ast_nodes is not None and node_count + count > config.max_ast_nodes:
+        if (
+            config.max_ast_nodes is not None
+            and node_count + count > config.max_ast_nodes
+        ):
             _limit(diagnostics, exceeded, "max_ast_nodes", relative)
             break
         node_count += count
         parsed = parse_source(text, display_path=relative)
-        files.append(SourceFile(relative, classify_path(relative), parsed.line_count, parsed.functions, parsed.classes, parsed.imports, parsed.diagnostics))
+        files.append(
+            SourceFile(
+                relative,
+                classify_path(relative),
+                parsed.line_count,
+                parsed.functions,
+                parsed.classes,
+                parsed.imports,
+                parsed.diagnostics,
+            )
+        )
         analyzed += 1
 
-    if config.max_duration_seconds is not None and time.monotonic() - started >= config.max_duration_seconds:
+    if (
+        config.max_duration_seconds is not None
+        and time.monotonic() - started >= config.max_duration_seconds
+    ):
         _limit(diagnostics, exceeded, "max_duration_seconds")
-    if len(files) < len(candidates) and not exceeded and analyzed < len(candidates):
-        # Read failures are recorded as diagnostics, not necessarily incomplete traversal.
-        pass
     stats = RepositoryStatistics(
         files_total=len(files),
         files_source=sum(f.kind is SourceKind.SOURCE for f in files),
@@ -178,5 +251,12 @@ def analyze_repository_bounded(root: Path | str, config: CatchConfig) -> BudgetR
         diagnostics_total=len(diagnostics) + sum(len(f.diagnostics) for f in files),
         skipped_paths_total=len(discovery.skipped_paths),
     )
-    analysis = RepositoryAnalysis(".", tuple(files), discovery.skipped_paths, tuple(diagnostics), stats)
-    return BudgetResult(analysis, ResourceUsage(discovered, analyzed, read_bytes, node_count), not exceeded, tuple(exceeded))
+    analysis = RepositoryAnalysis(
+        ".", tuple(files), discovery.skipped_paths, tuple(diagnostics), stats
+    )
+    return BudgetResult(
+        analysis,
+        ResourceUsage(discovered, analyzed, read_bytes, node_count),
+        not exceeded,
+        tuple(exceeded),
+    )
