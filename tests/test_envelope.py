@@ -16,7 +16,8 @@ def test_envelope_digest_is_canonical(tmp_path):
     payload = envelope.to_dict()
     assert payload["schema_version"] == 1
     assert payload["digest_algorithm"] == "sha256"
-    assert payload["digest"] == hashlib.sha256(\n        canonical_json(payload["report"])\n    ).hexdigest()
+    expected = hashlib.sha256(canonical_json(payload["report"])).hexdigest()
+    assert payload["digest"] == expected
     assert envelope.verify()
 
 
@@ -52,7 +53,16 @@ def test_cli_envelope(tmp_path):
 
     (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
     result = subprocess.run(
-        [sys.executable, "-I", "-m", "catch", "analyze", str(tmp_path), "--format", "envelope"],
+        [
+            sys.executable,
+            "-I",
+            "-m",
+            "catch",
+            "analyze",
+            str(tmp_path),
+            "--format",
+            "envelope",
+        ],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -61,5 +71,6 @@ def test_cli_envelope(tmp_path):
     )
     assert result.returncode == 0
     payload = json.loads(result.stdout)
-    assert payload["digest"] == hashlib.sha256(canonical_json(payload["report"])).hexdigest()
+    expected = hashlib.sha256(canonical_json(payload["report"])).hexdigest()
+    assert payload["digest"] == expected
     assert payload["report"]["statistics"]["files_total"] == 1
