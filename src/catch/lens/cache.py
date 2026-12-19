@@ -2,6 +2,7 @@
 
 Cache data is untrusted JSON. Failed reads/writes are treated as cache misses.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -55,7 +56,9 @@ class AnalysisCache:
             functions = tuple(FunctionInfo(**item) for item in payload["functions"])
             classes = tuple(
                 ClassInfo(
-                    item["name"], item["qualified_name"], item["line"],
+                    item["name"],
+                    item["qualified_name"],
+                    item["line"],
                     item["end_line"],
                     tuple(FunctionInfo(**method) for method in item["methods"]),
                 )
@@ -63,15 +66,23 @@ class AnalysisCache:
             )
             imports = tuple(
                 ImportInfo(
-                    item["module"], item["name"], item["alias"], item["level"],
-                    item["line"], item["end_line"]
+                    item["module"],
+                    item["name"],
+                    item["alias"],
+                    item["level"],
+                    item["line"],
+                    item["end_line"],
                 )
                 for item in payload["imports"]
             )
             count = payload["line_count"]
             if type(count) is not int or count < 0:
                 raise ValueError("invalid line count")
-            if any(type(v) is not int or v < 0 for f in functions for v in (f.line, f.end_line)):
+            if any(
+                type(v) is not int or v < 0
+                for f in functions
+                for v in (f.line, f.end_line)
+            ):
                 raise ValueError("invalid function line")
             flow_data = payload["control_flow"]
             if not isinstance(flow_data, dict):
@@ -80,17 +91,22 @@ class AnalysisCache:
                 tuple(FlowFact(**item) for item in flow_data["facts"]),
                 tuple(
                     ComplexityFact(
-                        item["qualified_name"], item["line"], item["end_line"],
-                        item["is_async"], item["complexity"], item["threshold"]
+                        item["qualified_name"],
+                        item["line"],
+                        item["end_line"],
+                        item["is_async"],
+                        item["complexity"],
+                        item["threshold"],
                     )
                     for item in flow_data["functions"]
                 ),
                 flow_data["module_complexity"],
                 flow_data["threshold"],
             )
-            if any(type(value) is not int or value < 0 for value in (
-                flow.module_complexity, flow.threshold
-            )):
+            if any(
+                type(value) is not int or value < 0
+                for value in (flow.module_complexity, flow.threshold)
+            ):
                 raise ValueError("invalid complexity")
             result = ParsedFile(count, functions, classes, imports, (), flow)
             self.hits += 1
@@ -109,12 +125,23 @@ class AnalysisCache:
             "key": key,
             "result": {
                 "line_count": parsed.line_count,
-                "control_flow": parsed.control_flow.to_dict() if parsed.control_flow else None,
+                "control_flow": parsed.control_flow.to_dict()
+                if parsed.control_flow
+                else None,
                 "functions": [f.to_dict() for f in parsed.functions],
                 "classes": [c.to_dict() for c in parsed.classes],
                 "imports": [
-                    {name: getattr(item, name) for name in
-                     ("module", "name", "alias", "level", "line", "end_line")}
+                    {
+                        name: getattr(item, name)
+                        for name in (
+                            "module",
+                            "name",
+                            "alias",
+                            "level",
+                            "line",
+                            "end_line",
+                        )
+                    }
                     for item in parsed.imports
                 ],
             },
@@ -131,7 +158,9 @@ class AnalysisCache:
             # without affecting correctness or deterministic public reports.
             entries = list(self.directory.glob("*.json"))
             if len(entries) >= MAX_CACHE_ENTRIES:
-                for old in sorted(entries, key=lambda p: p.name)[:len(entries) - MAX_CACHE_ENTRIES + 1]:
+                for old in sorted(entries, key=lambda p: p.name)[
+                    : len(entries) - MAX_CACHE_ENTRIES + 1
+                ]:
                     old.unlink(missing_ok=True)
             with tempfile.NamedTemporaryFile(
                 mode="wb", dir=self.directory, prefix=".tmp-", delete=False
