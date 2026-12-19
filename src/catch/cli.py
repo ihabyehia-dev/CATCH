@@ -46,7 +46,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     metrics.add_argument("path", metavar="PATH", help="repository root directory")
     metrics.add_argument(
-        "--threshold", type=int, default=10,
+        "--threshold",
+        type=int,
+        default=10,
         help="flag functions with complexity above this positive integer",
     )
     return parser
@@ -119,9 +121,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_INVALID_PATH
     if args.command == "metrics":
         print(json.dumps(report.to_dict(), indent=2, sort_keys=True))
-        return EXIT_DIAGNOSTICS if report.diagnostics or any(
-            item.diagnostics for item in report.files
-        ) else EXIT_OK
+        return (
+            EXIT_DIAGNOSTICS
+            if report.diagnostics or any(item.diagnostics for item in report.files)
+            else EXIT_OK
+        )
     if args.format == "json":
         output = render_json(analysis)
     elif args.format == "envelope":
