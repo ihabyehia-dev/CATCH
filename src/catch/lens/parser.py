@@ -177,7 +177,11 @@ def parse_source(text: str, *, display_path: str) -> ParsedFile:
             line_count=line_count,
         )
     return ParsedFile(
-        line_count, functions, classes, imports, (),
+        line_count,
+        functions,
+        classes,
+        imports,
+        (),
         analyze_control_flow(text),
     )
 
