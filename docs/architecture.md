@@ -16,6 +16,12 @@ src/catch/
     discovery.py    path validation, ignore rules, discovery
     parser.py       bounded source reading, decoding and AST facts
     analyzer.py     orchestration, classification and statistics
+    modules.py      deterministic Python module indexing
+    imports.py      conservative repository-local import resolution
+    dependencies.py dependency analysis orchestration
+    graph.py        confirmed and possible dependency graph edges
+    circular.py     iterative SCC and circular dependency groups
+    envelope.py     versioned canonical JSON report digest
 ```
 
 ## Pipeline
