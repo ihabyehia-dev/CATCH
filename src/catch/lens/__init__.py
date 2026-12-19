@@ -78,3 +78,18 @@ __all__ += [
     "resolve_import",
     "resolve_imports",
 ]
+
+# Additive Phase 2B API. Existing schema v1 remains unchanged.
+from catch.lens.control_flow import (
+    ComplexityFact,
+    ControlFlowAnalysis,
+    FlowFact,
+    analyze_control_flow,
+)
+
+__all__ += [
+    "ComplexityFact",
+    "ControlFlowAnalysis",
+    "FlowFact",
+    "analyze_control_flow",
+]
