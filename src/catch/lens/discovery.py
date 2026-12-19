@@ -173,9 +173,14 @@ def discover_python_files(root: Path, options: DiscoveryOptions) -> DiscoveryRes
                 elif stat.S_ISDIR(info.st_mode):
                     if not options.is_ignored_directory(entry.name):
                         stack.append(entry)
-                elif stat.S_ISREG(info.st_mode) and entry.suffix == ".py" and not any(
-                    fnmatch.fnmatchcase(relative, pattern) or fnmatch.fnmatchcase(entry.name, pattern)
-                    for pattern in options.ignored_file_globs
+                elif (
+                    stat.S_ISREG(info.st_mode)
+                    and entry.suffix == ".py"
+                    and not any(
+                        fnmatch.fnmatchcase(relative, pattern)
+                        or fnmatch.fnmatchcase(entry.name, pattern)
+                        for pattern in options.ignored_file_globs
+                    )
                 ):
                     if not entry.resolve(strict=True).is_relative_to(root):
                         skipped.append(relative)
