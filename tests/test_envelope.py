@@ -16,7 +16,7 @@ def test_envelope_digest_is_canonical(tmp_path):
     payload = envelope.to_dict()
     assert payload["schema_version"] == 1
     assert payload["digest_algorithm"] == "sha256"
-    assert payload["digest"] == hashlib.sha256(canonical_json(payload["report"])).hexdigest()
+    assert payload["digest"] == hashlib.sha256(\n        canonical_json(payload["report"])\n    ).hexdigest()
     assert envelope.verify()
 
 
