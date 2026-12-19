@@ -93,3 +93,15 @@ __all__ += [
     "FlowFact",
     "analyze_control_flow",
 ]
+
+from catch.lens.flow_repository import (
+    FileControlFlow,
+    RepositoryControlFlow,
+    analyze_repository_control_flow,
+)
+
+__all__ += [
+    "FileControlFlow",
+    "RepositoryControlFlow",
+    "analyze_repository_control_flow",
+]
