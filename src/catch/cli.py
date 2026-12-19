@@ -12,8 +12,8 @@ from catch import __version__
 from catch.config import ConfigurationError, load_config
 from catch.errors import InvalidRepositoryError
 from catch.lens import RepositoryAnalysis, analyze_repository
-from catch.lens.envelope import AnalysisEnvelope
 from catch.lens.budgets import analyze_repository_bounded
+from catch.lens.envelope import AnalysisEnvelope
 from catch.lens.flow_repository import analyze_repository_control_flow
 from catch.lens.models import Diagnostic
 
