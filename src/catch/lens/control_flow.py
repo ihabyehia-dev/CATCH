@@ -111,9 +111,7 @@ def analyze_control_flow(source: str, *, threshold: int = 10) -> ControlFlowAnal
             if node.returns is not None:
                 outer.append(node.returns)
             stack.extend((child, owner, prefix) for child in reversed(outer))
-            stack.extend(
-                (child, name, name + ".") for child in reversed(node.body)
-            )
+            stack.extend((child, name, name + ".") for child in reversed(node.body))
             continue
         if isinstance(node, ast.ClassDef):
             name = prefix + node.name
@@ -151,10 +149,13 @@ def analyze_control_flow(source: str, *, threshold: int = 10) -> ControlFlowAnal
             kind, increment = type(node).__name__.lower(), 1
             if node.orelse:
                 facts.append(
-                    FlowFact("loop-else", node.orelse[0].lineno,
-                             node.orelse[0].col_offset,
-                             node.orelse[-1].end_lineno or node.orelse[-1].lineno,
-                             owner)
+                    FlowFact(
+                        "loop-else",
+                        node.orelse[0].lineno,
+                        node.orelse[0].col_offset,
+                        node.orelse[-1].end_lineno or node.orelse[-1].lineno,
+                        owner,
+                    )
                 )
         elif isinstance(node, ast.Match):
             kind = "match"
@@ -168,21 +169,28 @@ def analyze_control_flow(source: str, *, threshold: int = 10) -> ControlFlowAnal
         elif isinstance(node, ast.ExceptHandler):
             kind, increment = "except", 1
             detail = (
-                "bare" if node.type is None
-                else "broad" if isinstance(node.type, ast.Name)
+                "bare"
+                if node.type is None
+                else "broad"
+                if isinstance(node.type, ast.Name)
                 and node.type.id in {"Exception", "BaseException"}
                 else "typed"
             )
         elif isinstance(node, (ast.Try, ast.TryStar)):
             kind = "try"
-            for section, children in (("try-else", node.orelse),
-                                      ("finally", node.finalbody)):
+            for section, children in (
+                ("try-else", node.orelse),
+                ("finally", node.finalbody),
+            ):
                 if children:
                     facts.append(
-                        FlowFact(section, children[0].lineno,
-                                 children[0].col_offset,
-                                 children[-1].end_lineno or children[-1].lineno,
-                                 owner)
+                        FlowFact(
+                            section,
+                            children[0].lineno,
+                            children[0].col_offset,
+                            children[-1].end_lineno or children[-1].lineno,
+                            owner,
+                        )
                     )
         elif isinstance(node, ast.Raise):
             kind = "raise"
@@ -210,13 +218,18 @@ def analyze_control_flow(source: str, *, threshold: int = 10) -> ControlFlowAnal
                 )
             )
         stack.extend(
-            (child, owner, prefix) for child in reversed(list(ast.iter_child_nodes(node)))
+            (child, owner, prefix)
+            for child in reversed(list(ast.iter_child_nodes(node)))
         )
     facts.sort(key=lambda f: (f.line, f.column, f.kind, f.owner or ""))
     scored = tuple(
         ComplexityFact(
-            item.qualified_name, item.line, item.end_line, item.is_async,
-            scores[item.qualified_name], threshold
+            item.qualified_name,
+            item.line,
+            item.end_line,
+            item.is_async,
+            scores[item.qualified_name],
+            threshold,
         )
         for item in sorted(functions, key=lambda f: (f.line, f.qualified_name))
     )
