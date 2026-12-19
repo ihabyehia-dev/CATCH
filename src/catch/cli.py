@@ -44,7 +44,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="output format (default: text; envelope adds a SHA-256 report digest)",
     )
     for command in (analyze,):
-        for budget in ("max-discovered-files", "max-analyzed-files", "max-total-bytes", "max-ast-nodes", "max-duration-seconds"):
+        for budget in (
+            "max-discovered-files",
+            "max-analyzed-files",
+            "max-total-bytes",
+            "max-ast-nodes",
+            "max-duration-seconds",
+        ):
             command.add_argument("--" + budget, type=int)
         command.add_argument("--config", type=Path, help="explicit catch.toml path")
         command.add_argument("--max-file-bytes", type=int)
@@ -124,7 +130,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             for key, value in {
                 "max_file_bytes": args.max_file_bytes,
                 "max_entries": args.max_entries,
-                **({key: getattr(args, key) for key in ("max_discovered_files", "max_analyzed_files", "max_total_bytes", "max_ast_nodes", "max_duration_seconds")} if args.command == "analyze" else {}),
+                **(
+                    {
+                        key: getattr(args, key)
+                        for key in (
+                            "max_discovered_files",
+                            "max_analyzed_files",
+                            "max_total_bytes",
+                            "max_ast_nodes",
+                            "max_duration_seconds",
+                        )
+                    }
+                    if args.command == "analyze"
+                    else {}
+                ),
             }.items()
             if value is not None
         }
@@ -162,7 +181,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.format == "budget":
         print(json.dumps(bounded.to_dict(), indent=2, sort_keys=True))
-        return EXIT_DIAGNOSTICS if not bounded.complete or analysis.has_diagnostics else EXIT_OK
+        return (
+            EXIT_DIAGNOSTICS
+            if not bounded.complete or analysis.has_diagnostics
+            else EXIT_OK
+        )
     if args.format == "json":
         output = render_json(analysis)
     elif args.format == "envelope":
