@@ -19,7 +19,7 @@ models.
 | RepositoryAnalysis | Files, skipped paths, diagnostics, statistics and schema version |
 
 The top-level JSON keys are schema_version, root, files, skipped_paths,
-diagnostics and statistics. The future analyzer will use repository-relative
+diagnostics and statistics. The analyzer uses repository-relative
 POSIX paths and the constant root ".". The models themselves do not verify
 filesystem paths, resolve imports, or validate aggregate counters; those are
 responsibilities of the producer.
