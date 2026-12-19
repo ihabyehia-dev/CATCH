@@ -101,20 +101,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"catch: error: {exc.message}: {_safe_text(str(exc.path))}", file=sys.stderr
         )
         return EXIT_INVALID_PATH
-    print(
-        (
-            render_json(analysis)
-            if args.format == "json"
-            else json.dumps(
-                AnalysisEnvelope.from_analysis(analysis).to_dict(),
-                indent=2,
-                sort_keys=True,
-                ensure_ascii=True,
-            )
-            if args.format == "envelope"
-            else render_text(analysis, args.path)
+    if args.format == "json":
+        output = render_json(analysis)
+    elif args.format == "envelope":
+        output = json.dumps(
+            AnalysisEnvelope.from_analysis(analysis).to_dict(),
+            indent=2,
+            sort_keys=True,
+            ensure_ascii=True,
         )
-    )
+    else:
+        output = render_text(analysis, args.path)
+    print(output)
     return EXIT_DIAGNOSTICS if analysis.has_diagnostics else EXIT_OK
 
 
