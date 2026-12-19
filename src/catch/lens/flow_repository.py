@@ -47,7 +47,9 @@ class RepositoryControlFlow:
 
 
 def analyze_repository_control_flow(
-    root: Path | str, *, threshold: int = 10,
+    root: Path | str,
+    *,
+    threshold: int = 10,
     options: DiscoveryOptions | None = None,
 ) -> RepositoryControlFlow:
     """Use the existing bounded, no-follow parser; never execute target code."""
@@ -70,8 +72,12 @@ def analyze_repository_control_flow(
                 flow.facts,
                 tuple(
                     ComplexityFact(
-                        f.qualified_name, f.line, f.end_line, f.is_async,
-                        f.complexity, threshold
+                        f.qualified_name,
+                        f.line,
+                        f.end_line,
+                        f.is_async,
+                        f.complexity,
+                        threshold,
                     )
                     for f in flow.functions
                 ),
