@@ -73,7 +73,16 @@ def test_toml_and_cli_override(tmp_path, capsys):
     _repo(tmp_path)
     (tmp_path / "catch.toml").write_text("max_analyzed_files = 1\n", encoding="utf-8")
     assert (
-        main(["analyze", str(tmp_path), "--format", "budget", "--max-analyzed-files", "2"])
+        main(
+            [
+                "analyze",
+                str(tmp_path),
+                "--format",
+                "budget",
+                "--max-analyzed-files",
+                "2",
+            ]
+        )
         == 0
     )
     output = json.loads(capsys.readouterr().out)
