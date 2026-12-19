@@ -1,24 +1,43 @@
-# Limitations and Phase 2 recommendations
+# Current limitations and next milestones
 
-Phase 1 analyzes .py files only. It does not resolve imports, produce a call
-graph, infer types, collect assignments, compute complexity or model runtime
-behavior. It recognizes tests by documented filename and directory rules;
-nonstandard test layouts may be misclassified. AST parsing alone does not
-establish that the source would compile or execute.
+CATCH is an early-alpha, Python-only static analyzer, **not** a test execution
+engine. The current Lens pipeline discovers and parses Python source without
+deliberately importing or executing the analyzed code.
 
-There is no cache, parallelism, project configuration or ignore file. Reports
-are text or JSON; no dashboard, database or AI inference exists. No tests are
-generated or executed by CATCH. Read limits are per file; no complete repository execution or memory budget exists. See [discovery](lens-discovery.md) and [security](security.md).
+## Implemented, with important limitations
+
+- Python module indexing, conservative repository-local import resolution,
+  confirmed and possible dependency edges, and cyclic strongly connected
+  component (SCC) groups are implemented in the **Python API**.
+  See [Lens dependencies](lens-dependencies.md). These are not yet available
+  as a dedicated dependency-graph CLI command.
+- An unresolved local import is not necessarily broken: standard-library and
+  third-party imports may not exist in the local module index. Dynamic imports,
+  conditional behavior, runtime import hooks, and changes to `sys.path` cannot
+  be resolved reliably from syntax alone.
+- `catch analyze` offers text, versioned JSON, and a SHA-256 envelope format.
+  The envelope hashes the canonical serialized analysis report, **not raw
+  source bytes**; it is neither a signature nor a complete-tree integrity check.
+- AST parsing does not prove source correctness or runtime behavior. Test
+  discovery is based on documented naming rules, so unconventional layouts
+  may be classified incorrectly.
+- Discovery uses per-file read limits and avoids following symlinks and
+  reparse points, but there is no complete repository time, memory, or
+  aggregate source-byte budget. This is not a filesystem sandbox.
+- No caching, parallel analysis, project configuration, or ignore-file support
+  is implemented. Source facts may vary with Python parser versions.
+- No tests are generated or executed by CATCH. There is no coverage engine,
+  mutation engine, local AI inference, dashboard, or database.
 
 ## Next priorities
 
-1. Shared versioned result envelope and content hashing.
-2. Repository import resolution and module dependency graph.
-3. Branch, exception and complexity facts.
-4. Configuration, ignore files and explicit global budgets.
-5. Incremental analysis and a content-addressed cache.
-6. Sandboxed Runtime and result schema before test generation.
-7. Language adapter contract (Python reference, then Java pilot).
-8. Reproducible benchmark harness with hardware, revisions and tool versions.
+1. Branch, exception and complexity facts for Python source.
+2. Configuration, ignore files and explicit global analysis budgets.
+3. Incremental analysis and a content-addressed cache.
+4. Sandboxed baseline Runtime and structured execution results **before**
+   generated test execution.
+5. Language adapter contract and a second-language pilot.
+6. Reproducible benchmarks and security evaluation.
 
-This is a roadmap, not a performance or delivery guarantee.
+The versioned envelope and local dependency graph are already implemented.
+These priorities are a roadmap, not delivery or performance commitments.
