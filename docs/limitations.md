@@ -22,22 +22,36 @@ deliberately importing or executing the analyzed code.
   discovery is based on documented naming rules, so unconventional layouts
   may be classified incorrectly.
 - Discovery uses per-file read limits and avoids following symlinks and
-  reparse points, but there is no complete repository time, memory, or
-  aggregate source-byte budget. This is not a filesystem sandbox.
-- No caching, parallel analysis, project configuration, or ignore-file support
-  is implemented. Source facts may vary with Python parser versions.
+  reparse points. Project configuration, ignore patterns and opt-in
+  repository-wide budgets (`catch analyze --format budget`) are implemented;
+  see [configuration](configuration.md) and
+  [resource budgets](resource-budgets.md). Budgets are best effort: the
+  AST-node ceiling is not a memory cap and the time ceiling is not a hard
+  timeout. This is not a filesystem sandbox.
+- A versioned, bounded persistent syntax cache (`catch.lens.cache.AnalysisCache`)
+  exists as a library component with tests, but it is **not yet wired into
+  `catch analyze` or `catch metrics`**. Parallel analysis is not implemented.
+  Source facts may vary with Python parser versions.
 - No tests are generated or executed by CATCH. There is no coverage engine,
   mutation engine, local AI inference, dashboard, or database.
 
-- Branch, exception and syntactic cyclomatic-complexity facts are available through\n  `catch metrics` and the Python API. These are not runtime branch coverage,\n  a full control-flow graph or verified exception propagation. See\n  [control-flow metrics](lens-control-flow.md).\n\n## Next priorities
+- Branch, exception and syntactic cyclomatic-complexity facts are available
+  through `catch metrics` and the Python API. These are not runtime branch
+  coverage, a full control-flow graph or verified exception propagation. See
+  [control-flow metrics](lens-control-flow.md).
 
-1. Branch, exception and complexity facts for Python source.
-2. Configuration, ignore files and explicit global analysis budgets.
-2. Incremental analysis and a content-addressed cache.
-3. Sandboxed baseline Runtime and structured execution results **before**
+## Next priorities
+
+1. Wire the persistent cache into the analysis pipeline and CLI
+   (incremental analysis).
+2. Sandboxed baseline Runtime and structured execution results **before**
    generated test execution.
-4. Language adapter contract and a second-language pilot.
-5. Reproducible benchmarks and security evaluation.
+3. Language adapter contract and a second-language pilot.
+4. Reproducible benchmarks and security evaluation.
+
+Already delivered in Phase 2: branch, exception and complexity facts;
+configuration and ignore files; opt-in repository-wide budgets; and the
+persistent cache component.
 
 The versioned envelope and local dependency graph are already implemented.
 These priorities are a roadmap, not delivery or performance commitments.
