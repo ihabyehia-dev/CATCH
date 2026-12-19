@@ -12,6 +12,7 @@ from catch import __version__
 from catch.errors import InvalidRepositoryError
 from catch.lens import RepositoryAnalysis, analyze_repository
 from catch.lens.envelope import AnalysisEnvelope
+from catch.lens.flow_repository import analyze_repository_control_flow
 from catch.lens.models import Diagnostic
 
 EXIT_OK = 0
@@ -39,6 +40,14 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("text", "json", "envelope"),
         default="text",
         help="output format (default: text; envelope adds a SHA-256 report digest)",
+    )
+    metrics = subparsers.add_parser(
+        "metrics", help="report static branch, exception and complexity facts"
+    )
+    metrics.add_argument("path", metavar="PATH", help="repository root directory")
+    metrics.add_argument(
+        "--threshold", type=int, default=10,
+        help="flag functions with complexity above this positive integer",
     )
     return parser
 
@@ -94,13 +103,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_USAGE
+    if args.command == "metrics" and args.threshold < 1:
+        parser.error("--threshold must be positive")
     try:
-        analysis = analyze_repository(Path(args.path))
+        if args.command == "metrics":
+            report = analyze_repository_control_flow(
+                Path(args.path), threshold=args.threshold
+            )
+        else:
+            analysis = analyze_repository(Path(args.path))
     except InvalidRepositoryError as exc:
         print(
             f"catch: error: {exc.message}: {_safe_text(str(exc.path))}", file=sys.stderr
         )
         return EXIT_INVALID_PATH
+    if args.command == "metrics":
+        print(json.dumps(report.to_dict(), indent=2, sort_keys=True))
+        return EXIT_DIAGNOSTICS if report.diagnostics or any(
+            item.diagnostics for item in report.files
+        ) else EXIT_OK
     if args.format == "json":
         output = render_json(analysis)
     elif args.format == "envelope":
