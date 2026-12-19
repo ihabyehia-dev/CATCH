@@ -19,8 +19,8 @@ def write(root, name: str, text: str) -> None:
 
 def test_local_cycle_and_external_import_are_distinguished(tmp_path):
     write(tmp_path, "src/pkg/__init__.py", "")
-    write(tmp_path, "src/pkg/a.py", "from . import b\nimport os\n")
-    write(tmp_path, "src/pkg/b.py", "from . import a\n")
+    write(tmp_path, "src/pkg/a.py", "import pkg.b\nimport os\n")
+    write(tmp_path, "src/pkg/b.py", "import pkg.a\n")
     result = analyze_dependencies(tmp_path)
     edges = {(edge.source, edge.target) for edge in result.graph.edges}
     assert ("pkg.a", "pkg.b") in edges
@@ -111,3 +111,47 @@ def test_scc_independent_of_edge_order():
     )
     assert first == second
     assert first.cycles == (("a", "b"), ("c", "d"))
+
+
+def test_ambiguous_importer_edges_are_possible_not_confirmed(tmp_path):
+    write(tmp_path, "src/a.py", "import b\n")
+    write(tmp_path, "a.py", "import c\n")
+    write(tmp_path, "b.py", "")
+    write(tmp_path, "c.py", "")
+    result = analyze_dependencies(tmp_path)
+    assert result.module_index.entry("a").is_ambiguous
+    assert result.graph.edges == ()
+    assert result.graph.possible_edges == (
+        DependencyEdge("a", "b"),
+        DependencyEdge("a", "c"),
+    )
+    assert result.circular.cycles == ()
+
+
+def test_from_package_member_is_possible_submodule_edge(tmp_path):
+    write(tmp_path, "pkg/__init__.py", "sub = object()\n")
+    write(tmp_path, "pkg/sub.py", "")
+    write(tmp_path, "consumer.py", "from pkg import sub\n")
+    result = analyze_dependencies(tmp_path)
+    assert DependencyEdge("consumer", "pkg") in result.graph.edges
+    assert DependencyEdge("consumer", "pkg.sub") in result.graph.possible_edges
+    assert DependencyEdge("consumer", "pkg.sub") not in result.graph.edges
+    assert result.imports.resolutions[0].possible_targets == ("pkg.sub",)
+
+
+def test_direct_submodule_import_remains_confirmed(tmp_path):
+    write(tmp_path, "pkg/__init__.py", "")
+    write(tmp_path, "pkg/sub.py", "")
+    write(tmp_path, "consumer.py", "import pkg.sub\n")
+    result = analyze_dependencies(tmp_path)
+    assert DependencyEdge("consumer", "pkg.sub") in result.graph.edges
+    assert DependencyEdge("consumer", "pkg.sub") not in result.graph.possible_edges
+
+
+def test_possible_edges_cannot_create_confirmed_cycle(tmp_path):
+    write(tmp_path, "pkg/__init__.py", "")
+    write(tmp_path, "pkg/sub.py", "import consumer\n")
+    write(tmp_path, "consumer.py", "from pkg import sub\n")
+    result = analyze_dependencies(tmp_path)
+    assert result.circular.cycles == ()
+    assert DependencyEdge("consumer", "pkg.sub") in result.graph.possible_edges

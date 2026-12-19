@@ -66,6 +66,7 @@ class ImportResolution:
     reason: ImportResolutionReason
     targets: tuple[str, ...] = ()
     ambiguous_targets: tuple[str, ...] = ()
+    possible_targets: tuple[str, ...] = ()
 
     @property
     def requested(self) -> str:
@@ -88,6 +89,7 @@ class ImportResolution:
             "reason": self.reason.value,
             "targets": list(self.targets),
             "ambiguous_targets": list(self.ambiguous_targets),
+            "possible_targets": list(self.possible_targets),
         }
 
 
@@ -215,6 +217,7 @@ def _resolution(
     reason: ImportResolutionReason,
     targets: tuple[str, ...] = (),
     ambiguous_targets: tuple[str, ...] = (),
+    possible_targets: tuple[str, ...] = (),
 ) -> ImportResolution:
     return ImportResolution(
         path=path,
@@ -229,6 +232,7 @@ def _resolution(
         reason=reason,
         targets=targets,
         ambiguous_targets=ambiguous_targets,
+        possible_targets=possible_targets,
     )
 
 
@@ -294,11 +298,15 @@ def resolve_import(
         )
 
     resolved_targets: dict[str, _NameResolution] = {base: base_resolution}
+    possible_targets: set[str] = set()
     if info.name is not None and info.name != "*" and is_valid_module_name(info.name):
         candidate_name = f"{base}.{info.name}"
         candidate_resolution = _resolve_name(candidate_name, index)
         if candidate_resolution.importable:
             resolved_targets[candidate_name] = candidate_resolution
+            # `from pkg import member` can bind a package attribute instead
+            # of importing the same-named submodule. Do not claim certainty.
+            possible_targets.add(candidate_name)
 
     ambiguous_targets = tuple(
         sorted(
@@ -325,6 +333,7 @@ def resolve_import(
             reason=reason,
             targets=targets,
             ambiguous_targets=ambiguous_targets,
+            possible_targets=tuple(sorted(possible_targets)),
         )
     return _resolution(
         info,
@@ -333,6 +342,7 @@ def resolve_import(
         status=ImportResolutionStatus.RESOLVED,
         reason=ImportResolutionReason.RESOLVED,
         targets=targets,
+        possible_targets=tuple(sorted(possible_targets)),
     )
 
 

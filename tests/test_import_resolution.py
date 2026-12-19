@@ -68,3 +68,14 @@ def test_explicit_source_root_avoids_implicit_root():
     assert index.entry("x") is not None
     assert not index.entry("x").is_ambiguous
     assert index.unindexed_files == ("x.py",)
+
+
+def test_from_package_member_is_marked_as_possible_submodule():
+    index = build_module_index(
+        [source("pkg/__init__.py"), source("pkg/sub.py"), source("consumer.py")]
+    )
+    result = resolve(index, "consumer", ModuleFileKind.MODULE, "pkg", "sub")
+    assert result.status is ImportResolutionStatus.RESOLVED
+    assert result.targets == ("pkg", "pkg.sub")
+    assert result.possible_targets == ("pkg.sub",)
+    assert result.to_dict()["possible_targets"] == ["pkg.sub"]

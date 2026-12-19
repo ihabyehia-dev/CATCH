@@ -35,3 +35,19 @@ module index, import resolutions, dependency graph and SCC groups. Existing
 
 This API does not run tests, generate AI tests, change source code, or offer a CLI
 subcommand for graph analysis yet. It is an additive Phase 2A Python API.
+
+### Conservative certainty rules
+
+- An import **from an ambiguously indexed source module** contributes only
+  `possible_edges`, even if the target module itself is unambiguous. Distinct
+  files that share a module name cannot be collapsed into a confirmed importer.
+- For `from pkg import member`, a matching `pkg.member` file is a **possible**
+  target because `pkg` may provide `member` as an attribute. The import of
+  `pkg` itself is still represented as a confirmed dependency if unambiguous.
+  The resolution record retains all candidate `targets` for compatibility and
+  additionally reports `possible_targets` to distinguish this uncertainty.
+- `import pkg.member` is treated as a direct syntactic dependency on the
+  submodule, provided its module index resolution is unambiguous.
+- Cyclic SCCs consider only confirmed edges; possible edges may hide runtime
+  cycles. Thus an empty `cycles` result does **not** prove a repository has no
+  runtime circular imports.

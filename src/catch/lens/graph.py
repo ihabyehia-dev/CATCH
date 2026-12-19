@@ -67,14 +67,28 @@ def build_dependency_graph(
             invalid_relative += 1
         if item.importer not in node_set:
             continue
-        if item.status is ImportResolutionStatus.RESOLVED:
+        importer_entry = index.entry(item.importer)
+        ambiguous_source = (
+            importer_entry is not None and importer_entry.is_ambiguous
+        )
+        if item.status in (
+            ImportResolutionStatus.RESOLVED,
+            ImportResolutionStatus.AMBIGUOUS,
+        ):
+            uncertain_targets = set(item.ambiguous_targets)
+            uncertain_targets.update(item.possible_targets)
             for target in item.targets:
-                if target in node_set:
-                    certain.add((item.importer, target))
-        elif item.status is ImportResolutionStatus.AMBIGUOUS:
-            for target in item.targets:
-                if target in node_set:
-                    possible.add((item.importer, target))
+                if target not in node_set:
+                    continue
+                pair = (item.importer, target)
+                if (
+                    ambiguous_source
+                    or item.status is ImportResolutionStatus.AMBIGUOUS
+                    or target in uncertain_targets
+                ):
+                    possible.add(pair)
+                else:
+                    certain.add(pair)
     possible.difference_update(certain)
     return DependencyGraph(
         nodes,

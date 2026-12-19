@@ -394,6 +394,7 @@ def build_module_index(
                 )
             )
 
+    modules_by_name = {item.name: item for item in modules}
     namespaces: list[NamespacePackage] = []
     for namespace_name in sorted(namespace_portions):
         portions = tuple(
@@ -410,9 +411,7 @@ def build_module_index(
                 key=lambda item: _candidate_sort_key(root_order, item),
             )
         )
-        existing_entry = next(
-            (item for item in modules if item.name == namespace_name), None
-        )
+        existing_entry = modules_by_name.get(namespace_name)
         shadowed_by = (
             tuple(sorted({item.path for item in existing_entry.candidates}))
             if existing_entry is not None
