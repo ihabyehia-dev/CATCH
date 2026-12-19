@@ -61,7 +61,8 @@ async def outer(x):
 """
     result = analyze_control_flow(source)
     assert [(f.qualified_name, f.complexity, f.is_async) for f in result.functions] == [
-        ("outer", 2, True), ("outer.inner", 2, False)
+        ("outer", 2, True),
+        ("outer.inner", 2, False),
     ]
     assert result.module_complexity == 1
 
