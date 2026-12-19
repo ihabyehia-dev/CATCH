@@ -87,6 +87,7 @@ def analyze_control_flow(source: str, *, threshold: int = 10) -> ControlFlowAnal
     facts: list[FlowFact] = []
     functions: list[ComplexityFact] = []
     scores: dict[str | None, int] = {None: 1}
+    elif_nodes: set[int] = set()
     # Iterative DFS: explicit scope ownership prevents nested scope leakage.
     stack: list[tuple[ast.AST, str | None, str]] = [(tree, None, "")]
     while stack:
@@ -130,8 +131,10 @@ def analyze_control_flow(source: str, *, threshold: int = 10) -> ControlFlowAnal
         increment = 0
         if isinstance(node, ast.If):
             kind, increment = "if", 1
-            if len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):
+            if id(node) in elif_nodes:
                 kind = "elif"
+            if len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):
+                elif_nodes.add(id(node.orelse[0]))
             if node.orelse and not (
                 len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If)
             ):
@@ -194,13 +197,14 @@ def analyze_control_flow(source: str, *, threshold: int = 10) -> ControlFlowAnal
             # Comprehensions lack a guaranteed source position on this node.
         if increment:
             scores[owner] = scores.get(owner, 1) + increment
-        if kind and hasattr(node, "lineno"):
+        location = node.pattern if isinstance(node, ast.match_case) else node
+        if kind and hasattr(location, "lineno"):
             facts.append(
                 FlowFact(
                     kind,
-                    node.lineno,
-                    node.col_offset,
-                    node.end_lineno or node.lineno,
+                    location.lineno,
+                    location.col_offset,
+                    location.end_lineno or location.lineno,
                     owner,
                     detail,
                 )
