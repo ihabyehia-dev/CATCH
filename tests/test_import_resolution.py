@@ -28,7 +28,8 @@ def resolve(index, importer, kind, module, name=None, level=0):
 def test_module_index_source_root_precedence_and_ambiguity():
     index = build_module_index([source("pkg/a.py"), source("src/pkg/a.py")])
     entry = index.entry("pkg.a")
-    assert entry is not None and entry.is_ambiguous
+    assert entry is not None
+    assert entry.is_ambiguous
     assert [candidate.source_root for candidate in entry.candidates] == ["src", "."]
     assert index.statistics.ambiguous_modules_total == 1
 

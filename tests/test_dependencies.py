@@ -51,8 +51,7 @@ def test_invalid_relative_import_not_mistaken_for_cycle(tmp_path):
     result = analyze_dependencies(tmp_path)
     assert result.graph.invalid_relative_imports == 1
     assert (
-        result.imports.resolutions[0].status
-        is ImportResolutionStatus.INVALID_RELATIVE
+        result.imports.resolutions[0].status is ImportResolutionStatus.INVALID_RELATIVE
     )
     assert result.circular.cycles == ()
 
@@ -90,7 +89,7 @@ def test_iterative_scc_handles_deep_chain_and_cycle():
     nodes = tuple(f"n{i:04d}" for i in range(count))
     edges = tuple(DependencyEdge(nodes[i], nodes[i + 1]) for i in range(count - 1))
     graph = DependencyGraph(
-        nodes, edges + (DependencyEdge(nodes[-1], nodes[0]),), (), 0, 0
+        nodes, (*edges, DependencyEdge(nodes[-1], nodes[0])), (), 0, 0
     )
     result = find_circular_dependencies(graph)
     assert result.components == (nodes,)

@@ -68,9 +68,7 @@ def build_dependency_graph(
         if item.importer not in node_set:
             continue
         importer_entry = index.entry(item.importer)
-        ambiguous_source = (
-            importer_entry is not None and importer_entry.is_ambiguous
-        )
+        ambiguous_source = importer_entry is not None and importer_entry.is_ambiguous
         if item.status in (
             ImportResolutionStatus.RESOLVED,
             ImportResolutionStatus.AMBIGUOUS,

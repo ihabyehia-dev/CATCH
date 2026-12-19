@@ -43,7 +43,8 @@ def test_duplicate_source_file_not_double_counted():
 def test_package_module_conflict_detected():
     result = build_module_index([source("pkg.py"), source("pkg/__init__.py")])
     entry = result.entry("pkg")
-    assert entry is not None and entry.has_package_module_conflict
+    assert entry is not None
+    assert entry.has_package_module_conflict
     assert entry.is_ambiguous
 
 

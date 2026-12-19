@@ -71,8 +71,6 @@ def find_circular_dependencies(graph: DependencyGraph) -> CircularDependencies:
 
     result = tuple(sorted(components))
     cycles = tuple(
-        group
-        for group in result
-        if len(group) > 1 or group[0] in adjacency[group[0]]
+        group for group in result if len(group) > 1 or group[0] in adjacency[group[0]]
     )
     return CircularDependencies(result, cycles)
