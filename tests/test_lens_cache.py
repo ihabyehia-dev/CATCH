@@ -25,7 +25,9 @@ def test_cache_invalidates_changed_source(tmp_path):
     cache = AnalysisCache(tmp_path / "cache")
     original = b"def sample():\n    return 1\n"
     modified = b"def sample():\n    return 2\n"
-    cache.put(original, "sample.py", parse_source(original.decode(), display_path="sample.py"))
+    cache.put(
+        original, "sample.py", parse_source(original.decode(), display_path="sample.py")
+    )
 
     assert cache.get(modified, "sample.py") is None
     assert cache.misses == 1
