@@ -1,5 +1,18 @@
 """Lens result models, repository discovery and Python parsing."""
 
+from catch.lens.control_flow import (
+    ComplexityFact,
+    ControlFlowAnalysis,
+    FlowFact,
+    analyze_control_flow,
+)
+
+from catch.lens.flow_repository import (
+    FileControlFlow,
+    RepositoryControlFlow,
+    analyze_repository_control_flow,
+)
+
 from catch.lens.analyzer import TEST_DIRECTORY_NAMES, analyze_repository, classify_path
 from catch.lens.discovery import (
     DEFAULT_IGNORED_DIRECTORIES,
@@ -80,25 +93,12 @@ __all__ += [
 ]
 
 # Additive Phase 2B API. Existing schema v1 remains unchanged.
-from catch.lens.control_flow import (
-    ComplexityFact,
-    ControlFlowAnalysis,
-    FlowFact,
-    analyze_control_flow,
-)
-
 __all__ += [
     "ComplexityFact",
     "ControlFlowAnalysis",
     "FlowFact",
     "analyze_control_flow",
 ]
-
-from catch.lens.flow_repository import (
-    FileControlFlow,
-    RepositoryControlFlow,
-    analyze_repository_control_flow,
-)
 
 __all__ += [
     "FileControlFlow",
