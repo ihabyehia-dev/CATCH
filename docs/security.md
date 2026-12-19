@@ -23,9 +23,11 @@ JSON escapes non-ASCII characters and preserves the decoded strings.
   filesystem races, bind mounts, hardlinks or hostile concurrent writes.
   This is not a filesystem sandbox; use a separate constrained environment
   for adversarial inputs.
-- See [discovery policy](lens-discovery.md) for entry limits. There is no
-  whole-repository source-byte, memory or time budget. An enormous tree or
-  pathological AST can exhaust resources. Python parser
+- See [discovery policy](lens-discovery.md) for entry limits. Repository-wide
+  source-byte, file-count, AST-node and elapsed-time budgets are available only
+  in the opt-in `--format budget` report ([resource budgets](resource-budgets.md));
+  the default analysis has none. None is a memory cap or a hard timeout, so an
+  enormous tree or pathological AST can still exhaust resources. Python parser
   recursion errors are diagnosed; process-level exhaustion is not guaranteed
   recoverable.
 - Source text is not copied wholesale to reports, but filenames and symbol

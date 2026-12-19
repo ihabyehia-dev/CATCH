@@ -23,7 +23,7 @@ class ConfigurationError(ValueError):
 
 @dataclass(frozen=True)
 class CatchConfig:
-    """Effective configuration. Optional budgets are reserved for Phase 2C-B."""
+    """Effective configuration. Optional budgets apply to ``--format budget``."""
 
     ignored_directories: tuple[str, ...] = tuple(sorted(DEFAULT_IGNORED_DIRECTORIES))
     ignored_directory_globs: tuple[str, ...] = DEFAULT_IGNORED_DIRECTORY_GLOBS

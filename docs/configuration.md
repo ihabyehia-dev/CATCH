@@ -26,7 +26,8 @@ pass `load_config(root).discovery_options()` to Lens APIs.
 **Current scope:** File and directory ignores and existing discovery/read
 limits are wired into the CLI. Complexity threshold is stored in the typed
 configuration, but the `metrics --threshold` CLI argument remains the
-authoritative threshold for this PR. The optional global budget settings
-are validated but **not enforced yet**; that requires Phase 2C-B.
-Caching is not implemented. TOML configuration is read locally, without
+authoritative threshold. The optional global budget settings are enforced by
+`catch analyze --format budget` (see [resource budgets](resource-budgets.md)).
+A persistent syntax cache component exists in `catch.lens.cache`, but it is
+not yet wired into the CLI and has no configuration keys. TOML configuration is read locally, without
 executing target repository code. Configuration files are limited to 1 MiB.
