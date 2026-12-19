@@ -116,17 +116,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "metrics" and args.threshold < 1:
         parser.error("--threshold must be positive")
     try:
-        overrides = {key: value for key, value in {
-            "max_file_bytes": args.max_file_bytes,
-            "max_entries": args.max_entries,
-        }.items() if value is not None}
-        config = load_config(Path(args.path), config_file=args.config, overrides=overrides)
+        overrides = {
+            key: value
+            for key, value in {
+                "max_file_bytes": args.max_file_bytes,
+                "max_entries": args.max_entries,
+            }.items()
+            if value is not None
+        }
+        config = load_config(
+            Path(args.path), config_file=args.config, overrides=overrides
+        )
         if args.command == "metrics":
             report = analyze_repository_control_flow(
-                Path(args.path), threshold=args.threshold, options=config.discovery_options()
+                Path(args.path),
+                threshold=args.threshold,
+                options=config.discovery_options(),
             )
         else:
-            analysis = analyze_repository(Path(args.path), options=config.discovery_options())
+            analysis = analyze_repository(
+                Path(args.path), options=config.discovery_options()
+            )
     except ConfigurationError as exc:
         print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
         return EXIT_USAGE
