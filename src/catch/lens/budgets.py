@@ -187,7 +187,13 @@ def analyze_repository_bounded(root: Path | str, config: CatchConfig) -> BudgetR
                 if len(raw) > remaining:
                     _limit(diagnostics, exceeded, "max_total_bytes", relative)
                     break
-                diagnostics.append(Diagnostic(DiagnosticCategory.TOO_LARGE, "file exceeds max_file_bytes", relative))
+                diagnostics.append(
+                    Diagnostic(
+                        DiagnosticCategory.TOO_LARGE,
+                        "file exceeds max_file_bytes",
+                        relative,
+                    )
+                )
                 continue
         except (OSError, RuntimeError, ValueError):
             diagnostics.append(
