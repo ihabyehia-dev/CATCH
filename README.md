@@ -17,7 +17,7 @@ A local-first, AI-powered software testing platform designed to generate meaning
 
 </div>
 
-> **Project status — early alpha:** CATCH currently provides deterministic, non-executing Python source analysis: repository discovery, bounded AST parsing, typed result models, module indexing, conservative local import resolution, dependency graphs, circular dependency groups, and versioned SHA-256 report envelopes. The CLI supports repository summaries in text, JSON, and envelope formats. Dependency analysis is currently a Python API, not a CLI subcommand. **CATCH does not yet execute tests, generate AI tests, measure coverage, or provide a dashboard.** No package has been published.
+> **Project status — early alpha:** CATCH currently provides deterministic, non-executing Python source analysis: repository discovery, bounded AST parsing, typed result models, module indexing, conservative local import resolution, dependency graphs, circular dependency groups, and versioned SHA-256 report envelopes. The CLI supports repository summaries in text, JSON, and envelope formats, plus a separate `catch metrics PATH --threshold 10` command. Dependency analysis is currently a Python API, not a CLI subcommand. **CATCH does not yet execute tests, generate AI tests, measure coverage, or provide a dashboard.** No package has been published.
 
 ## What works today
 
@@ -28,12 +28,12 @@ A local-first, AI-powered software testing platform designed to generate meaning
 | SHA-256 report envelope | `catch analyze PATH --format envelope` | Implemented |
 | Local module index and import resolution | `catch.lens.analyze_dependencies(PATH)` | Implemented |
 | Dependency graph and cyclic SCC groups | `catch.lens.analyze_dependencies(PATH)` | Implemented |
-| Branch/exception/complexity metrics | — | Planned |
+| Branch/exception/complexity metrics | `catch metrics PATH` / Python API | Implemented (static facts) |
 | Sandboxed test execution, AI generation, coverage, mutation testing | — | Planned |
 
 The envelope digest identifies the canonical **analysis report**, not the raw repository tree. It is not a cryptographic signature or evidence that all files were successfully analyzed. Import resolution is intentionally conservative: possible dependencies are kept separate from confirmed edges, and static cycles are not proof of runtime import failures.
 
-See [dependency analysis](docs/lens-dependencies.md), [limitations](docs/limitations.md), and [security](docs/security.md) for precise behavior and boundaries.
+See [control-flow metrics](docs/lens-control-flow.md), [dependency analysis](docs/lens-dependencies.md), [limitations](docs/limitations.md), and [security](docs/security.md) for precise behavior and boundaries.
 
 ## Vision
 
