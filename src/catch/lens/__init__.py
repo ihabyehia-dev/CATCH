@@ -47,3 +47,34 @@ __all__ = [
     "parse_source",
     "validate_root",
 ]
+
+# Additive Phase 2A public API; existing Lens entry points remain unchanged.
+from catch.lens.circular import CircularDependencies, find_circular_dependencies
+from catch.lens.dependencies import DependencyAnalysis, analyze_dependencies
+from catch.lens.graph import DependencyEdge, DependencyGraph, build_dependency_graph
+from catch.lens.imports import (
+    ImportResolution,
+    ImportResolutionResult,
+    ImportResolutionStatus,
+    resolve_import,
+    resolve_imports,
+)
+from catch.lens.modules import ModuleIndex, ModuleIndexOptions, build_module_index
+
+__all__ += [
+    "CircularDependencies",
+    "DependencyAnalysis",
+    "DependencyEdge",
+    "DependencyGraph",
+    "ImportResolution",
+    "ImportResolutionResult",
+    "ImportResolutionStatus",
+    "ModuleIndex",
+    "ModuleIndexOptions",
+    "analyze_dependencies",
+    "build_dependency_graph",
+    "build_module_index",
+    "find_circular_dependencies",
+    "resolve_import",
+    "resolve_imports",
+]
