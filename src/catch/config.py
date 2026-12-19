@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -56,7 +55,7 @@ class CatchConfig:
                 for pattern in patterns
             ):
                 raise ConfigurationError(f"{key} must contain nonempty strings")
-        if any("/" in name or "\\\\" in name or name in (".", "..") for name in self.ignored_directories):
+        if any("/" in name or "\\" in name or name in (".", "..") for name in self.ignored_directories):
             raise ConfigurationError("ignored_directories must contain directory names, not paths")
 
     def discovery_options(self) -> DiscoveryOptions:
