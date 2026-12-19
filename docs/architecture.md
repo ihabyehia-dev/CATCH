@@ -21,7 +21,7 @@ src/catch/
     dependencies.py dependency analysis orchestration
     graph.py        confirmed and possible dependency graph edges
     circular.py     iterative SCC and circular dependency groups
-    envelope.py     versioned canonical JSON report digest
+    envelope.py     versioned canonical JSON report digest\n    control_flow.py  static branches, exception facts and complexity\n    flow_repository.py bounded repository-wide control-flow reporting
 ```
 
 ## Pipeline
@@ -90,7 +90,7 @@ testing. A top-level testing.py remains source.
   The CLI exposes this as `catch analyze PATH --format envelope`.
 - The existing v1 `RepositoryAnalysis.to_dict()` format remains unchanged.
 
-## Planned modules
+- `catch.lens.analyze_control_flow(source, threshold=10)` and\n  `analyze_repository_control_flow(root, threshold=10)` expose Phase 2B\n  facts separately from the unchanged base v1 analysis schema.\n  See [control-flow metrics](lens-control-flow.md).\n\n## Planned modules
 
 | Module | Responsibility |
 | --- | --- |
