@@ -1,4 +1,5 @@
 """Behavioral tests for the opt-in bounded analysis API."""
+
 from __future__ import annotations
 
 import json
@@ -35,7 +36,9 @@ def test_no_limits_is_complete(tmp_path):
     ],
 )
 def test_global_limits(tmp_path, setting, limit, exceeded):
-    report = analyze_repository_bounded(_repo(tmp_path), CatchConfig(**{setting: limit}))
+    report = analyze_repository_bounded(
+        _repo(tmp_path), CatchConfig(**{setting: limit})
+    )
     assert not report.complete
     assert exceeded in report.exceeded
     assert report.analysis.has_diagnostics
@@ -56,7 +59,9 @@ def test_empty_repository(tmp_path):
 
 def test_budget_cli_json(tmp_path, capsys):
     _repo(tmp_path)
-    code = main(["analyze", str(tmp_path), "--format", "budget", "--max-analyzed-files", "1"])
+    code = main(
+        ["analyze", str(tmp_path), "--format", "budget", "--max-analyzed-files", "1"]
+    )
     output = json.loads(capsys.readouterr().out)
     assert code == EXIT_DIAGNOSTICS
     assert output["complete"] is False
@@ -67,6 +72,9 @@ def test_budget_cli_json(tmp_path, capsys):
 def test_toml_and_cli_override(tmp_path, capsys):
     _repo(tmp_path)
     (tmp_path / "catch.toml").write_text("max_analyzed_files = 1\n", encoding="utf-8")
-    assert main(["analyze", str(tmp_path), "--format", "budget", "--max-analyzed-files", "2"]) == 0
+    assert (
+        main(["analyze", str(tmp_path), "--format", "budget", "--max-analyzed-files", "2"])
+        == 0
+    )
     output = json.loads(capsys.readouterr().out)
     assert output["complete"] is True
