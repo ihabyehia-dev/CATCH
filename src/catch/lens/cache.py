@@ -5,11 +5,11 @@ Cache data is untrusted JSON. Failed reads/writes are treated as cache misses.
 from __future__ import annotations
 
 import hashlib
-from contextlib import suppress
 import json
 import os
 import sys
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 
 from catch.lens.control_flow import ComplexityFact, ControlFlowAnalysis, FlowFact
