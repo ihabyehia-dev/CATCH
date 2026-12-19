@@ -10,6 +10,7 @@ import tokenize
 from dataclasses import dataclass
 from pathlib import Path
 
+from catch.lens.control_flow import ControlFlowAnalysis, analyze_control_flow
 from catch.lens.discovery import is_link
 from catch.lens.models import (
     ClassInfo,
@@ -27,6 +28,7 @@ class ParsedFile:
     classes: tuple[ClassInfo, ...]
     imports: tuple[ImportInfo, ...]
     diagnostics: tuple[Diagnostic, ...]
+    control_flow: ControlFlowAnalysis | None = None
 
 
 def count_lines(text: str) -> int:
@@ -174,7 +176,14 @@ def parse_source(text: str, *, display_path: str) -> ParsedFile:
             "source cannot be parsed",
             line_count=line_count,
         )
-    return ParsedFile(line_count, functions, classes, imports, ())
+    return ParsedFile(
+        line_count,
+        functions,
+        classes,
+        imports,
+        (),
+        analyze_control_flow(text),
+    )
 
 
 def _collect_definitions(
