@@ -6,7 +6,7 @@ import pytest
 from catch.runtime.backends._support import controlled_environment
 from catch.runtime.backends.local import LocalBackend
 from catch.runtime.enums import ExecutionOutcome
-from catch.runtime.models import ExecutionRequest
+from catch.runtime.models import ExecutionBudget, ExecutionRequest
 
 
 def test_environment_excludes_secrets(
@@ -49,3 +49,24 @@ def test_local_process_cannot_inherit_secret(
 
     assert result.outcome == ExecutionOutcome.SUCCESS
     assert result.stdout.strip() == "None"
+
+
+def test_timeout_with_child_process(tmp_path: Path) -> None:
+    script = (
+        "import subprocess, sys, time; "
+        "subprocess.Popen([sys.executable, '-c', "
+        "'import time; time.sleep(30)']); "
+        "time.sleep(30)"
+    )
+
+    request = ExecutionRequest(
+        root=tmp_path,
+        argv=(sys.executable, "-c", script),
+        trusted_local=True,
+        budget=ExecutionBudget(timeout_seconds=2),
+    )
+
+    result = LocalBackend().execute(request)
+
+    assert result.outcome == ExecutionOutcome.TIMEOUT
+    assert result.duration_seconds < 15

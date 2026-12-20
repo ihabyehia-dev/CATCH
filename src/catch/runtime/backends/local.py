@@ -1,9 +1,13 @@
+import os
 import subprocess
 import time
 from threading import Thread
 from typing import BinaryIO
 
-from catch.runtime.backends._support import controlled_environment
+from catch.runtime.backends._support import (
+    controlled_environment,
+    terminate_process_tree,
+)
 from catch.runtime.enums import ExecutionOutcome
 from catch.runtime.models import ExecutionRequest, ExecutionResult
 
@@ -60,6 +64,7 @@ class LocalBackend:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
+                start_new_session=os.name != "nt",
             )
         except (OSError, ValueError) as exc:
             return ExecutionResult(
@@ -99,8 +104,7 @@ class LocalBackend:
                 else ExecutionOutcome.FAILED
             )
         except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+            terminate_process_tree(process)
             outcome = ExecutionOutcome.TIMEOUT
 
         for reader in readers:
