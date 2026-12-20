@@ -28,6 +28,8 @@ limits are wired into the CLI. Complexity threshold is stored in the typed
 configuration, but the `metrics --threshold` CLI argument remains the
 authoritative threshold. The optional global budget settings are enforced by
 `catch analyze --format budget` (see [resource budgets](resource-budgets.md)).
-A persistent syntax cache component exists in `catch.lens.cache`, but it is
-not yet wired into the CLI and has no configuration keys. TOML configuration is read locally, without
+Persistent syntax caching is opt-in via `--cache-dir PATH` on `analyze`
+(text, JSON and envelope) and `metrics`. Use a trusted directory outside the
+target repository. Budget reports do not support caching. The cache has no
+TOML configuration keys. TOML configuration is read locally, without
 executing target repository code. Configuration files are limited to 1 MiB.

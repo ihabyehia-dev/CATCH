@@ -9,6 +9,7 @@ import stat
 import tokenize
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from catch.lens.control_flow import ControlFlowAnalysis, analyze_control_flow
 from catch.lens.discovery import is_link
@@ -19,6 +20,9 @@ from catch.lens.models import (
     FunctionInfo,
     ImportInfo,
 )
+
+if TYPE_CHECKING:
+    from catch.lens.cache import AnalysisCache
 
 
 @dataclass(frozen=True)
@@ -64,7 +68,12 @@ def _failure(
 
 
 def parse_file(
-    path: Path, display_path: str, max_file_bytes: int, *, root: Path | None = None
+    path: Path,
+    display_path: str,
+    max_file_bytes: int,
+    *,
+    root: Path | None = None,
+    cache: AnalysisCache | None = None,
 ) -> ParsedFile:
     """Bound actual reads; reject links, non-regular files and changed paths.
 
@@ -127,11 +136,18 @@ def parse_file(
             DiagnosticCategory.TOO_LARGE,
             f"file exceeds the {max_file_bytes} byte limit",
         )
+    if cache is not None:
+        cached = cache.get(raw, display_path)
+        if cached is not None:
+            return cached
     text, decode_error = decode_source(raw)
     if text is None:
         assert decode_error is not None
         return _failure(display_path, decode_error.category, decode_error.message)
-    return parse_source(text, display_path=display_path)
+    parsed = parse_source(text, display_path=display_path)
+    if cache is not None:
+        cache.put(raw, display_path, parsed)
+    return parsed
 
 
 def _function(

@@ -29,8 +29,8 @@ deliberately importing or executing the analyzed code.
   AST-node ceiling is not a memory cap and the time ceiling is not a hard
   timeout. This is not a filesystem sandbox.
 - A versioned, bounded persistent syntax cache (`catch.lens.cache.AnalysisCache`)
-  exists as a library component with tests, but it is **not yet wired into
-  `catch analyze` or `catch metrics`**. Parallel analysis is not implemented.
+  is available through `catch analyze` and `catch metrics` with `--cache-dir`.
+  Budget reports remain uncached; cache contents must be trusted. Parallel analysis is not implemented.
   Source facts may vary with Python parser versions.
 - No tests are generated or executed by CATCH. There is no coverage engine,
   mutation engine, local AI inference, dashboard, or database.
@@ -42,12 +42,10 @@ deliberately importing or executing the analyzed code.
 
 ## Next priorities
 
-1. Wire the persistent cache into the analysis pipeline and CLI
-   (incremental analysis).
-2. Sandboxed baseline Runtime and structured execution results **before**
+1. Sandboxed baseline Runtime and structured execution results **before**
    generated test execution.
-3. Language adapter contract and a second-language pilot.
-4. Reproducible benchmarks and security evaluation.
+2. Language adapter contract and a second-language pilot.
+3. Reproducible benchmarks and security evaluation.
 
 Already delivered in Phase 2: branch, exception and complexity facts;
 configuration and ignore files; opt-in repository-wide budgets; and the
