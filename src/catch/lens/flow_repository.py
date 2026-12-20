@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from catch.lens.control_flow import ControlFlowAnalysis
+from catch.lens.cache import AnalysisCache
 from catch.lens.discovery import (
     DiscoveryOptions,
     discover_python_files,
@@ -51,6 +52,7 @@ def analyze_repository_control_flow(
     *,
     threshold: int = 10,
     options: DiscoveryOptions | None = None,
+    cache: AnalysisCache | None = None,
 ) -> RepositoryControlFlow:
     """Use the existing bounded, no-follow parser; never execute target code."""
     if threshold < 1:
@@ -62,7 +64,7 @@ def analyze_repository_control_flow(
     for path in discovery.files:
         relative = relative_posix(path, resolved_root)
         parsed = parse_file(
-            path, relative, active_options.max_file_bytes, root=resolved_root
+            path, relative, active_options.max_file_bytes, root=resolved_root, cache=cache
         )
         flow = parsed.control_flow
         if flow is not None and flow.threshold != threshold:

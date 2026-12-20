@@ -13,6 +13,7 @@ from catch.config import ConfigurationError, load_config
 from catch.errors import InvalidRepositoryError
 from catch.lens import RepositoryAnalysis, analyze_repository
 from catch.lens.budgets import analyze_repository_bounded
+from catch.lens.cache import AnalysisCache
 from catch.lens.envelope import AnalysisEnvelope
 from catch.lens.flow_repository import analyze_repository_control_flow
 from catch.lens.models import Diagnostic
@@ -68,6 +69,12 @@ def build_parser() -> argparse.ArgumentParser:
     metrics.add_argument("--config", type=Path, help="explicit catch.toml path")
     metrics.add_argument("--max-file-bytes", type=int)
     metrics.add_argument("--max-entries", type=int)
+    for command in (analyze, metrics):
+        command.add_argument(
+            "--cache-dir",
+            type=Path,
+            help="opt-in trusted persistent syntax cache outside the target repository",
+        )
     return parser
 
 
@@ -150,11 +157,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = load_config(
             Path(args.path), config_file=args.config, overrides=overrides
         )
+        cache = None
+        if args.cache_dir is not None:
+            directory = args.cache_dir.absolute()
+            if directory.resolve().is_relative_to(Path(args.path).resolve()):
+                raise ConfigurationError(
+                    "cache directory must be outside the target repository"
+                )
+            if args.command == "analyze" and args.format == "budget":
+                raise ConfigurationError(
+                    "--cache-dir is not supported with --format budget"
+                )
+            cache = AnalysisCache(directory)
         if args.command == "metrics":
             report = analyze_repository_control_flow(
                 Path(args.path),
                 threshold=args.threshold,
                 options=config.discovery_options(),
+                cache=cache,
             )
         else:
             if args.format == "budget":
@@ -162,7 +182,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 analysis = bounded.analysis
             else:
                 analysis = analyze_repository(
-                    Path(args.path), options=config.discovery_options()
+                    Path(args.path), options=config.discovery_options(), cache=cache
                 )
     except ConfigurationError as exc:
         print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)

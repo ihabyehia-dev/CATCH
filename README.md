@@ -31,7 +31,7 @@ A local-first, AI-powered software testing platform designed to generate meaning
 | Branch/exception/complexity metrics | `catch metrics PATH` / Python API | Implemented (static facts) |
 | Project configuration and ignore patterns | `[tool.catch]` / `catch.toml` / `--config` | Implemented |
 | Opt-in repository-wide analysis budgets | `catch analyze PATH --format budget` | Implemented (best effort) |
-| Persistent syntax cache | `catch.lens.cache.AnalysisCache` | Library only; not wired into the CLI yet |
+| Persistent syntax cache | `catch.lens.cache.AnalysisCache` | Opt-in via `--cache-dir` for analyze and metrics |
 | Sandboxed test execution, AI generation, coverage, mutation testing | — | Planned |
 
 The envelope digest identifies the canonical **analysis report**, not the raw repository tree. It is not a cryptographic signature or evidence that all files were successfully analyzed. Import resolution is intentionally conservative: possible dependencies are kept separate from confirmed edges, and static cycles are not proof of runtime import failures.

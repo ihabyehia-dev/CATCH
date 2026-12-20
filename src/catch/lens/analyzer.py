@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
 
+from catch.lens.cache import AnalysisCache
 from catch.lens.discovery import (
     DiscoveryOptions,
     discover_python_files,
@@ -36,7 +37,10 @@ def classify_path(relative_path: str) -> SourceKind:
 
 
 def analyze_repository(
-    root: Path | str, *, options: DiscoveryOptions | None = None
+    root: Path | str,
+    *,
+    options: DiscoveryOptions | None = None,
+    cache: AnalysisCache | None = None,
 ) -> RepositoryAnalysis:
     resolved_root = validate_root(root)
     active_options = options or DiscoveryOptions()
@@ -45,7 +49,7 @@ def analyze_repository(
     for path in discovery.files:
         relative = relative_posix(path, resolved_root)
         parsed = parse_file(
-            path, relative, active_options.max_file_bytes, root=resolved_root
+            path, relative, active_options.max_file_bytes, root=resolved_root, cache=cache
         )
         source_files.append(
             SourceFile(
