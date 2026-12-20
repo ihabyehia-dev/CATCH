@@ -44,3 +44,23 @@ Invalid roots have a separate typed error and CLI exit code.
 
 Use AST parsing without importing or evaluating repository code. Dynamic
 symbols, semantic validation and test execution are outside this phase.
+
+## ADR 0009: Optional Runtime dependencies
+
+Status: Accepted
+
+### Context
+
+Phase 3 introduces controlled test execution and coverage analysis.
+
+### Decision
+
+- Runtime contracts use the Python standard library.
+- Pytest and coverage remain optional dependencies.
+- Runtime adapters load optional dependencies lazily.
+- Lens remains independent of Runtime execution.
+
+### Consequences
+
+Static analysis remains available without runtime dependencies.
+Runtime execution and coverage implementations are pending.
