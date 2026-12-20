@@ -21,7 +21,7 @@ build an independent wheel to verify the distribution.
 
 ## ADR 0004 — Frozen models and explicit JSON
 
-Use frozen dataclasses, tuples and explicit to_dict methods. Version the JSON
+Use frozen dataclasses, tuples and explicit to\_dict methods. Version the JSON
 schema and make changes reviewable.
 
 ## ADR 0005 — Non-following discovery
@@ -44,3 +44,52 @@ Invalid roots have a separate typed error and CLI exit code.
 
 Use AST parsing without importing or evaluating repository code. Dynamic
 symbols, semantic validation and test execution are outside this phase.
+
+
+
+\## ADR 0009: Optional Runtime dependencies
+
+
+
+Status: Accepted
+
+
+
+\### Context
+
+
+
+Phase 3 introduces controlled test execution and coverage analysis. The core Lens package must remain lightweight and non-executing.
+
+
+
+\### Decision
+
+
+
+\- Runtime contracts use the Python standard library.
+
+\- Pytest and coverage are optional runtime dependencies.
+
+\- Runtime adapters should load optional dependencies lazily.
+
+\- Lens must remain independent of Runtime execution.
+
+\- Installing CATCH without runtime extras must remain supported.
+
+
+
+\### Consequences
+
+
+
+Users can install execution dependencies with:
+
+
+
+&#x20;   pip install "catch-testing\[runtime]"
+
+
+
+Static analysis remains available without these dependencies. Runtime execution and coverage implementations are pending.
+
