@@ -3,6 +3,7 @@ import time
 from threading import Thread
 from typing import BinaryIO
 
+from catch.runtime.backends._support import controlled_environment
 from catch.runtime.enums import ExecutionOutcome
 from catch.runtime.models import ExecutionRequest, ExecutionResult
 
@@ -55,6 +56,7 @@ class LocalBackend:
                 request.argv,
                 cwd=request.root,
                 shell=False,
+                env=controlled_environment(),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
