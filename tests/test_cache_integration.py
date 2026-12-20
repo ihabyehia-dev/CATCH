@@ -23,7 +23,9 @@ def test_cache_shared_between_reports(tmp_path, monkeypatch):
 
         patch.setattr("catch.lens.parser.parse_source", unexpected)
         assert analyze_repository(root, cache=cache) == expected
-        assert analyze_repository_control_flow(root, threshold=1, cache=cache) == metrics
+        assert (
+            analyze_repository_control_flow(root, threshold=1, cache=cache) == metrics
+        )
     assert cache.hits == 2
     source.write_text("x = 1\n", encoding="utf-8")
     assert analyze_repository(root, cache=cache) == analyze_repository(root)

@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from catch.lens.control_flow import ControlFlowAnalysis
 from catch.lens.cache import AnalysisCache
+from catch.lens.control_flow import ControlFlowAnalysis
 from catch.lens.discovery import (
     DiscoveryOptions,
     discover_python_files,
@@ -64,7 +64,11 @@ def analyze_repository_control_flow(
     for path in discovery.files:
         relative = relative_posix(path, resolved_root)
         parsed = parse_file(
-            path, relative, active_options.max_file_bytes, root=resolved_root, cache=cache
+            path,
+            relative,
+            active_options.max_file_bytes,
+            root=resolved_root,
+            cache=cache,
         )
         flow = parsed.control_flow
         if flow is not None and flow.threshold != threshold:

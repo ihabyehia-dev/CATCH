@@ -21,7 +21,6 @@ from catch.lens.models import (
     ImportInfo,
 )
 
-
 if TYPE_CHECKING:
     from catch.lens.cache import AnalysisCache
 

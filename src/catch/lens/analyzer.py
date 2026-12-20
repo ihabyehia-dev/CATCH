@@ -49,7 +49,11 @@ def analyze_repository(
     for path in discovery.files:
         relative = relative_posix(path, resolved_root)
         parsed = parse_file(
-            path, relative, active_options.max_file_bytes, root=resolved_root, cache=cache
+            path,
+            relative,
+            active_options.max_file_bytes,
+            root=resolved_root,
+            cache=cache,
         )
         source_files.append(
             SourceFile(
