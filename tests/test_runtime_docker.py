@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,16 @@ def backend() -> DockerBackend:
 
     if not instance.is_available():
         pytest.skip("Docker engine unavailable")
+
+    engine = subprocess.run(
+        ["docker", "info", "--format", "{{.OSType}}"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    if engine.stdout.strip() != "linux":
+        pytest.skip("Linux containers required")
 
     return instance
 
