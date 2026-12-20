@@ -7,6 +7,8 @@ from catch.runtime.enums import ExecutionOutcome
 
 @dataclass(frozen=True, slots=True)
 class ExecutionBudget:
+    max_snapshot_bytes: int = 536870912
+    max_snapshot_entries: int = 50000
     timeout_seconds: float = 300.0
     max_output_bytes: int = 1048576
     memory_bytes: int = 2147483648
@@ -14,6 +16,10 @@ class ExecutionBudget:
     max_processes: int = 64
 
     def __post_init__(self) -> None:
+        if self.max_snapshot_bytes <= 0:
+            raise ValueError("Invalid snapshot size limit")
+        if self.max_snapshot_entries <= 0:
+            raise ValueError("Invalid snapshot entry limit")
         if not isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
             raise ValueError("Invalid execution timeout")
         if self.max_output_bytes <= 0:
