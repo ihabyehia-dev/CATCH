@@ -227,12 +227,26 @@ class DockerBackend:
     def _container_absent(self, name: str) -> bool:
         inspection = self._docker("container", "inspect", name)
 
-        return inspection.returncode == 1 and "No such object" in inspection.stderr
+        if inspection.returncode == 0:
+            return False
+
+        message = inspection.stderr.lower()
+
+        return (
+            inspection.returncode == 1
+            and "no such" in message
+            and ("container" in message or "object" in message)
+        )
 
     def _volume_absent(self, name: str) -> bool:
         inspection = self._docker("volume", "inspect", name)
 
-        return inspection.returncode == 1 and "No such volume" in inspection.stderr
+        if inspection.returncode == 0:
+            return False
+
+        message = inspection.stderr.lower()
+
+        return inspection.returncode == 1 and "no such volume" in message
 
     def _cleanup(
         self,
