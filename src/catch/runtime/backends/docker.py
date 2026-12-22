@@ -117,6 +117,7 @@ class DockerBackend:
         command = [
             "docker",
             "run",
+            "-i",
             "--name",
             container,
             "--pull=never",
@@ -151,10 +152,20 @@ class DockerBackend:
         )
 
         if completed.returncode != 0:
-            raise RuntimeError(
+            details = completed.stderr.decode(
+                "utf-8",
+                errors="replace",
+            ).strip()
+
+            message = (
                 "Docker workspace preparation failed "
                 f"(exit code {completed.returncode})."
             )
+
+            if details:
+                message += f" {details[:2000]}"
+
+            raise RuntimeError(message)
 
     def _run_container(
         self,
