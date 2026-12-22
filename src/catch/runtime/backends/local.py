@@ -31,6 +31,9 @@ class _OutputCapture:
 
 
 class LocalBackend:
+    def __init__(self, *, docker_environment: bool = False) -> None:
+        self.docker_environment = docker_environment
+
     @property
     def name(self) -> str:
         return "local"
@@ -60,7 +63,9 @@ class LocalBackend:
                 request.argv,
                 cwd=request.root,
                 shell=False,
-                env=controlled_environment(),
+                env=controlled_environment(
+                    docker=self.docker_environment,
+                ),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

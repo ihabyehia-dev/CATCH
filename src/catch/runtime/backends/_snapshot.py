@@ -1,4 +1,5 @@
-import shutil
+import os
+import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -75,6 +76,10 @@ def _copy_tree(
 
             if entry.is_dir():
                 target.mkdir()
+
+                if os.name == "posix":
+                    os.chmod(target, 0o700)
+
                 pending.append((entry, target))
                 continue
 
@@ -90,7 +95,9 @@ def _copy_tree(
 
                     writer.write(chunk)
 
-            shutil.copymode(entry, target)
+            if os.name == "posix":
+                executable_bits = stat.S_IMODE(entry.stat().st_mode) & 0o111
+                os.chmod(target, 0o600 | executable_bits)
 
 
 @contextmanager
@@ -100,7 +107,7 @@ def workspace_snapshot(
     max_bytes: int = 536870912,
     max_entries: int = 50000,
 ) -> Iterator[Path]:
-    """Create a temporary copy of a repository."""
+    """Create a private, bounded, disposable repository snapshot."""
 
     if max_bytes <= 0 or max_entries <= 0:
         raise ValueError("Invalid snapshot limits")
@@ -110,9 +117,14 @@ def workspace_snapshot(
 
     with TemporaryDirectory(prefix="catch-snapshot-") as temporary:
         destination = Path(temporary) / "workspace"
-        destination.mkdir()
 
         try:
+            destination.mkdir()
+
+            if os.name == "posix":
+                os.chmod(temporary, 0o700)
+                os.chmod(destination, 0o700)
+
             _copy_tree(
                 root.resolve(),
                 destination,

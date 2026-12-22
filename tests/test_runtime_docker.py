@@ -1,11 +1,16 @@
 import subprocess
+import tarfile
 from pathlib import Path
+from tempfile import TemporaryFile
+from unittest.mock import Mock
 
 import pytest
 
+from catch.runtime.backends._snapshot import workspace_snapshot
 from catch.runtime.backends.docker import DockerBackend
+from catch.runtime.backends.local import LocalBackend
 from catch.runtime.enums import ExecutionOutcome
-from catch.runtime.models import ExecutionBudget, ExecutionRequest
+from catch.runtime.models import ExecutionBudget, ExecutionRequest, ExecutionResult
 
 
 @pytest.fixture
@@ -28,6 +33,79 @@ def backend() -> DockerBackend:
     return instance
 
 
+def _request(
+    root: Path,
+    *,
+    budget: ExecutionBudget | None = None,
+) -> ExecutionRequest:
+    return ExecutionRequest(
+        root=root,
+        argv=("python", "-c", "print('hello')"),
+        budget=budget or ExecutionBudget(),
+    )
+
+
+def _mock_lifecycle(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    volume_create_code: int = 0,
+    container_present: bool = False,
+    volume_present: bool = False,
+    preparation_error: Exception | None = None,
+    execution_result: ExecutionResult | None = None,
+) -> tuple[DockerBackend, list[tuple[str, ...]]]:
+    instance = DockerBackend()
+    monkeypatch.setattr(instance, "is_available", lambda: True)
+
+    commands: list[tuple[str, ...]] = []
+
+    def fake_docker(*args, **kwargs):
+        commands.append(args)
+
+        if args[:2] == ("volume", "create"):
+            return Mock(returncode=volume_create_code, stderr="")
+
+        if args[:2] == ("container", "inspect"):
+            if container_present:
+                return Mock(returncode=0, stderr="")
+            return Mock(returncode=1, stderr="No such object")
+
+        if args[:2] == ("volume", "inspect"):
+            if volume_present:
+                return Mock(returncode=0, stderr="")
+            return Mock(returncode=1, stderr="No such volume")
+
+        if args[:2] in (("rm", "-f"), ("volume", "rm")):
+            return Mock(returncode=0, stderr="")
+
+        raise AssertionError(f"Unexpected Docker command: {args}")
+
+    def fake_prepare(volume, container, archive):
+        commands.append(("prepare", volume, container))
+
+        if preparation_error is not None:
+            raise preparation_error
+
+    def fake_run(request, volume, container):
+        commands.append(("execute", volume, container))
+
+        if execution_result is not None:
+            return execution_result
+
+        return ExecutionResult(
+            outcome=ExecutionOutcome.SUCCESS,
+            exit_code=0,
+            backend="docker",
+            stdout="hello\n",
+        )
+
+    monkeypatch.setattr(instance, "_docker", fake_docker)
+    monkeypatch.setattr(instance, "_prepare_volume", fake_prepare)
+    monkeypatch.setattr(instance, "_run_container", fake_run)
+
+    return instance, commands
+
+
 def test_docker_image_policy() -> None:
     with pytest.raises(ValueError):
         DockerBackend(image="unknown-image")
@@ -37,12 +115,7 @@ def test_docker_execution(
     backend: DockerBackend,
     tmp_path: Path,
 ) -> None:
-    request = ExecutionRequest(
-        root=tmp_path,
-        argv=("python", "-c", "print('hello')"),
-    )
-
-    result = backend.execute(request)
+    result = backend.execute(_request(tmp_path))
 
     assert result.outcome == ExecutionOutcome.SUCCESS
     assert result.stdout.strip() == "hello"
@@ -111,3 +184,300 @@ def test_docker_network_isolation(
 
     assert result.outcome == ExecutionOutcome.SUCCESS
     assert result.stdout.strip() == "[(1, 'lo')]"
+
+
+def test_docker_reads_snapshot_without_mutating_source(
+    backend: DockerBackend,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "input.txt"
+    source.write_text("snapshot-data", encoding="utf-8")
+
+    request = ExecutionRequest(
+        root=tmp_path,
+        argv=(
+            "python",
+            "-c",
+            "from pathlib import Path; print(Path('/workspace/input.txt').read_text())",
+        ),
+    )
+
+    result = backend.execute(request)
+
+    assert result.outcome == ExecutionOutcome.SUCCESS
+    assert result.stdout.strip() == "snapshot-data"
+    assert source.read_text(encoding="utf-8") == "snapshot-data"
+
+
+def test_docker_volume_lifecycle(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, commands = _mock_lifecycle(monkeypatch)
+    result = instance.execute(_request(tmp_path))
+
+    assert result.outcome == ExecutionOutcome.SUCCESS
+
+    operations = [command[0] for command in commands]
+
+    assert operations == [
+        "volume",
+        "prepare",
+        "execute",
+        "rm",
+        "container",
+        "rm",
+        "container",
+        "volume",
+        "volume",
+    ]
+
+    assert commands[0][:2] == ("volume", "create")
+    assert commands[-2][:2] == ("volume", "rm")
+    assert commands[-1][:2] == ("volume", "inspect")
+
+
+def test_docker_archive_permissions_and_contents(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "main.py"
+    source.write_text("print('hello')", encoding="utf-8")
+
+    with (
+        workspace_snapshot(tmp_path) as snapshot,
+        TemporaryFile(mode="w+b") as output,
+    ):
+        DockerBackend()._archive_snapshot(snapshot, output)
+        output.seek(0)
+
+        with tarfile.open(fileobj=output, mode="r") as archive:
+            member = archive.getmember("main.py")
+
+            assert member.uid == 65532
+            assert member.gid == 65532
+            assert member.mode == 0o644
+
+            extracted = archive.extractfile(member)
+
+            assert extracted is not None
+            assert extracted.read() == b"print('hello')"
+
+
+def test_docker_archive_excludes_secrets(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "main.py").write_text("safe")
+    (tmp_path / ".env").write_text("secret")
+
+    with (
+        workspace_snapshot(tmp_path) as snapshot,
+        TemporaryFile(mode="w+b") as output,
+    ):
+        DockerBackend()._archive_snapshot(snapshot, output)
+        output.seek(0)
+
+        with tarfile.open(fileobj=output, mode="r") as archive:
+            names = archive.getnames()
+
+    assert "main.py" in names
+    assert ".env" not in names
+
+
+def test_docker_snapshot_failure_does_not_execute(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, commands = _mock_lifecycle(monkeypatch)
+
+    (tmp_path / "large.txt").write_bytes(b"x" * 100)
+
+    result = instance.execute(
+        _request(
+            tmp_path,
+            budget=ExecutionBudget(max_snapshot_bytes=10),
+        )
+    )
+
+    assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
+    assert "size limit" in result.stderr
+    assert commands == []
+
+
+def test_docker_snapshot_entry_budget(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, commands = _mock_lifecycle(monkeypatch)
+
+    for index in range(3):
+        (tmp_path / f"{index}.txt").touch()
+
+    result = instance.execute(
+        _request(
+            tmp_path,
+            budget=ExecutionBudget(max_snapshot_entries=2),
+        )
+    )
+
+    assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
+    assert "entry limit" in result.stderr
+    assert commands == []
+
+
+def test_docker_volume_creation_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, commands = _mock_lifecycle(
+        monkeypatch,
+        volume_create_code=1,
+    )
+
+    result = instance.execute(_request(tmp_path))
+
+    assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
+    assert not any(command[0] == "execute" for command in commands)
+
+
+def test_docker_preparation_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, commands = _mock_lifecycle(
+        monkeypatch,
+        preparation_error=RuntimeError("Preparation rejected"),
+    )
+
+    result = instance.execute(_request(tmp_path))
+
+    assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
+    assert not any(command[0] == "execute" for command in commands)
+    assert any(command[:2] == ("volume", "rm") for command in commands)
+
+
+def test_docker_preparation_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, commands = _mock_lifecycle(
+        monkeypatch,
+        preparation_error=subprocess.TimeoutExpired(
+            cmd="docker run",
+            timeout=120,
+        ),
+    )
+
+    result = instance.execute(_request(tmp_path))
+
+    assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
+    assert not any(command[0] == "execute" for command in commands)
+    assert any(command[:2] == ("rm", "-f") for command in commands)
+
+
+def test_docker_cleanup_rejects_existing_container(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, _ = _mock_lifecycle(
+        monkeypatch,
+        container_present=True,
+    )
+
+    result = instance.execute(_request(tmp_path))
+
+    assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
+    assert "cleanup" in result.stderr.lower()
+
+
+def test_docker_cleanup_rejects_existing_volume(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, _ = _mock_lifecycle(
+        monkeypatch,
+        volume_present=True,
+    )
+
+    result = instance.execute(_request(tmp_path))
+
+    assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
+    assert "cleanup" in result.stderr.lower()
+
+
+def test_docker_preserves_execution_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, _ = _mock_lifecycle(
+        monkeypatch,
+        execution_result=ExecutionResult(
+            outcome=ExecutionOutcome.FAILED,
+            exit_code=1,
+            backend="docker",
+        ),
+    )
+
+    result = instance.execute(_request(tmp_path))
+
+    assert result.outcome == ExecutionOutcome.FAILED
+
+
+def test_docker_preserves_execution_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, _ = _mock_lifecycle(
+        monkeypatch,
+        execution_result=ExecutionResult(
+            outcome=ExecutionOutcome.TIMEOUT,
+            backend="docker",
+        ),
+    )
+
+    result = instance.execute(_request(tmp_path))
+
+    assert result.outcome == ExecutionOutcome.TIMEOUT
+
+
+def test_docker_execution_command_is_restricted(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance = DockerBackend()
+    captured: list[tuple[str, ...]] = []
+
+    def fake_execute(self, request):
+        captured.append(request.argv)
+
+        return ExecutionResult(
+            outcome=ExecutionOutcome.SUCCESS,
+            exit_code=0,
+            backend="local",
+        )
+
+    monkeypatch.setattr(LocalBackend, "execute", fake_execute)
+
+    result = instance._run_container(
+        _request(tmp_path),
+        "catch-workspace-test",
+        "catch-execute-test",
+    )
+
+    assert result.outcome == ExecutionOutcome.SUCCESS
+    assert len(captured) == 1
+
+    command = captured[0]
+
+    assert "--network=none" in command
+    assert "--read-only" in command
+    assert "--cap-drop=ALL" in command
+    assert "--security-opt=no-new-privileges" in command
+    assert "--user=65532:65532" in command
+    assert "--pull=never" in command
+    assert "--mount" in command
+
+    assert (
+        "type=volume,source=catch-workspace-test,target=/workspace,readonly"
+    ) in command
+
+    assert "type=bind" not in " ".join(command)
