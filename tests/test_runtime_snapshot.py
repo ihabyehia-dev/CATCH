@@ -1,11 +1,10 @@
+import os
+import stat
 from pathlib import Path
 
 import pytest
 
-from catch.runtime.backends._snapshot import (
-    SnapshotError,
-    workspace_snapshot,
-)
+from catch.runtime.backends._snapshot import SnapshotError, workspace_snapshot
 from catch.runtime.models import ExecutionBudget
 
 
@@ -127,3 +126,50 @@ def test_invalid_snapshot_byte_budget() -> None:
 def test_invalid_snapshot_entry_budget() -> None:
     with pytest.raises(ValueError):
         ExecutionBudget(max_snapshot_entries=0)
+
+
+@pytest.mark.skipif(
+    os.name != "posix",
+    reason="POSIX permissions required",
+)
+def test_snapshot_private_permissions(tmp_path: Path) -> None:
+    package = tmp_path / "package"
+    package.mkdir()
+
+    source = package / "module.py"
+    source.write_text("value = 42")
+    source.chmod(0o600)
+
+    with workspace_snapshot(tmp_path) as snapshot:
+        paths = (
+            snapshot.parent,
+            snapshot,
+            snapshot / "package",
+        )
+
+        for path in paths:
+            assert stat.S_IMODE(path.stat().st_mode) == 0o700
+
+        copied = snapshot / "package" / "module.py"
+        assert stat.S_IMODE(copied.stat().st_mode) == 0o600
+        assert copied.read_text() == "value = 42"
+
+    assert source.read_text() == "value = 42"
+
+
+@pytest.mark.skipif(
+    os.name != "posix",
+    reason="POSIX permissions required",
+)
+def test_snapshot_preserves_executable_bits(tmp_path: Path) -> None:
+    source = tmp_path / "script.sh"
+    source.write_text("#!/bin/sh\nexit 0\n")
+    source.chmod(0o700)
+
+    with workspace_snapshot(tmp_path) as snapshot:
+        copied = snapshot / "script.sh"
+
+        assert stat.S_IMODE(copied.stat().st_mode) == 0o700
+        assert copied.read_text() == "#!/bin/sh\nexit 0\n"
+
+    assert stat.S_IMODE(source.stat().st_mode) == 0o700
