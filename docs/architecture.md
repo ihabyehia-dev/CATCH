@@ -1,108 +1,103 @@
 # Architecture
 
-CATCH implements a deterministic, non-executing Python Lens pipeline, including the Phase 2A dependency API and versioned report envelopes. Test execution and AI modules remain design intent.
+CATCH is a Python-first, local-first analysis and testing platform. Phases 1–3 are merged into `main`: Lens source intelligence, Runtime execution, structured pytest integration, Scope baseline line coverage and a unified pipeline. Phase 4 intelligent test selection is under development, not merged.
 
-## Package layout
+## Component flow
 
-```text
-src/catch/
-  __init__.py       public API and version
-  __main__.py       module entry point
-  cli.py            argument parsing and rendering
-  errors.py         typed repository errors
-  lens/
-    __init__.py     public Lens API
-    models.py       immutable result types and JSON projection
-    discovery.py    path validation, ignore rules, discovery
-    parser.py       bounded source reading, decoding and AST facts
-    analyzer.py     orchestration, classification and statistics
-    modules.py      deterministic Python module indexing
-    imports.py      conservative repository-local import resolution
-    dependencies.py dependency analysis orchestration
-    graph.py        confirmed and possible dependency graph edges
-    circular.py     iterative SCC and circular dependency groups
-    envelope.py     versioned canonical JSON report digest\n    control_flow.py  static branches, exception facts and complexity\n    flow_repository.py bounded repository-wide control-flow reporting
+```mermaid
+flowchart TD
+    A["Python project"] --> L["Lens: static analysis"]
+    A --> S["Scope: instrumented pytest"]
+    S --> R["Runtime backend"]
+    R --> T["Test outcomes + line coverage"]
+    L --> P["Pipeline: versioned report"]
+    T --> P
 ```
 
-## Pipeline
+Lens never needs to execute target code. The pipeline invokes static analysis and one instrumented pytest run through Scope, using its structured outcomes rather than executing tests a second time.
 
-1. Validate and resolve an existing root directory.
-2. Discover regular files with the exact suffix `.py`, sorting relative paths.
-3. Read bounded bytes, detect PEP 263 encoding and parse the syntax tree.
-4. Extract functions, nested and async definitions, classes, directly defined
-   methods and syntactic imports (one entry per imported name).
-5. Classify files, aggregate counters and produce an immutable result.
-6. Optionally build a module index, resolve local imports, construct a dependency
-   graph and compute cyclic SCC groups through `analyze_dependencies`.
-7. Optionally wrap the base analysis report in a SHA-256 versioned envelope.
-   The digest covers serialized report facts, not raw source contents.
+## Package organization
 
-`catch.lens.analyze_repository(root, options=...)` returns a
-`RepositoryAnalysis`; an invalid root raises `InvalidRepositoryError`.
-Per-file failures become diagnostics, with useful facts from other files retained.
+The following layout identifies responsibilities rather than exhaustively listing every internal file.
 
-## Result contract
+| Area | Responsibility |
+| --- | --- |
+| `src/catch/` | Public Python package, CLI entry points, error contracts |
+| `src/catch/lens/` | Discovery, parser, immutable models, repository analysis, dependencies, graph/cycles, envelopes, metrics and caching |
+| `src/catch/runtime/` | Execution contracts, execution backends, workspace snapshots and resource controls |
+| `src/catch/testing/` | Structured pytest adapter |
+| `src/catch/scope/` | Baseline Python line coverage and test outcomes |
+| Pipeline orchestration | Integrates Lens, Scope and runtime outcomes; exposed by `catch run` |
+| `docker/` | Prebuilt execution image definitions |
+| `tests/` | Regression and integration tests |
+| `docs/` | Contracts, engineering decisions, security boundaries and development guides |
+
+## Lens pipeline
+
+1. Resolve and validate the project root.
+2. Discover regular files with the exact `.py` suffix in deterministic relative-path order.
+3. Read bounded bytes, detect PEP 263 encoding and parse an AST.
+4. Extract functions (including nested and async definitions), classes, directly defined methods and syntactic imports, with one entry per imported name.
+5. Classify files, aggregate counts and produce immutable results.
+6. Optionally build a module index, resolve conservative local imports and compute cyclic strongly connected component (SCC) groups with `analyze_dependencies`.
+7. Optionally serialize the base analysis into a versioned SHA-256 report envelope.
+
+`catch.lens.analyze_repository(root, options=...)` returns a `RepositoryAnalysis`. Invalid roots raise `InvalidRepositoryError`; per-file failures produce diagnostics while preserving useful facts from other files.
+
+### Lens result contracts
 
 | Type | Fields |
 | --- | --- |
 | RepositoryAnalysis | root, files, skipped_paths, diagnostics, statistics |
-| RepositoryStatistics | file/source/test/line/function/class/import/diagnostic/skipped counts |
+| RepositoryStatistics | file, source, test, line, function, class, import, diagnostic and skipped counts |
 | SourceFile | path, kind, line_count, functions, classes, imports, diagnostics |
 | FunctionInfo | name, qualified_name, line, end_line, is_async |
 | ClassInfo | name, qualified_name, line, end_line, methods |
 | ImportInfo | module, name, alias, level, line, end_line; derived qualified_name and bound_name |
 | Diagnostic | category, message, path, line, column |
 
-Frozen dataclasses use explicit serialization with schema version 1. Paths are
-relative POSIX strings, root is ".", and JSON has sorted keys, no timestamps,
-durations or host identifiers. Repeated runs on an unchanged tree with the same
-parser version and platform behavior are deterministic. Python-version parsing
-differences and filesystem permissions can affect results.
+Frozen dataclasses serialize explicitly with schema version 1. The base report uses relative POSIX paths, the root marker ".", sorted JSON keys and no timestamps, durations or host identifiers. Given an unchanged tree, parser version and platform behavior, results are deterministic. Permissions and parser differences can affect results.
 
-Qualified names are lexical dotted paths, not resolved runtime symbols.
-Methods appear in the file's functions and the class's methods; the aggregate
-function count does not count the same method twice. Class methods inside an
-immediate conditional block are not included in the direct-method list.
-Line counts use Python's splitlines semantics, including comments and blanks.
+Qualified names are lexical, not resolved runtime symbols. Method definitions appear in both the file-level functions and class methods, but the aggregate function count does not double-count them. Class methods immediately inside a conditional block are excluded from the direct-method list. Line counts follow Python splitlines semantics, including comments and blanks.
 
-## Discovery policy
+Refer to [Lens schema](lens-schema.md), [parser](lens-parser.md) and [repository analysis](lens-analysis.md).
 
-Ignored directory names: .git, .hg, .svn, .tox, .nox, .venv, venv, env,
-node_modules, __pycache__, .mypy_cache, .pytest_cache, .ruff_cache, build, dist,
-.idea, .vscode, site-packages; also *.egg-info. The root itself is not ignored.
-Symlinks and Windows reparse points below the root are skipped and reported.
-The user-specified root is resolved deliberately. Only regular files are read.
-DiscoveryOptions allows alternative ignore rules and per-file byte limits.
-The default maximum is 2 MiB, enforced on actual reads as well as initial size.
-See [security](security.md) for limitations with concurrent filesystem changes.
+### Discovery policy
 
-A file is classified as test if its name starts with test_ and ends with .py,
-ends with _test.py, is conftest.py, or any parent component is tests, test or
-testing. A top-level testing.py remains source.
+Default ignored directories include `.git`, `.hg`, `.svn`, `.tox`, `.nox`, `.venv`, `venv`, `env`, `node_modules`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `build`, `dist`, `.idea`, `.vscode`, `site-packages` and `*.egg-info`. The root itself is not ignored. Symlinks and Windows reparse points below the root are skipped; the requested root is resolved deliberately. Only regular files are read. The default per-file limit is 2 MiB, enforced on actual reads as well as initial size.
 
-## Additional implemented interfaces
+Test classification identifies `test_*.py`, `*_test.py`, `conftest.py`, or files with a parent component named `tests`, `test` or `testing`. A top-level `testing.py` remains source.
 
-- `catch.lens.analyze_dependencies(root)` returns repository facts, a module
-  index, import resolutions, a dependency graph, and SCC groups. Possible edges
-  are not promoted to confirmed edges; see [dependency analysis](lens-dependencies.md).
-- `catch.lens.envelope.AnalysisEnvelope.from_analysis(analysis)` wraps a base
-  `RepositoryAnalysis` with a deterministic digest and a verification method.
-  The CLI exposes this as `catch analyze PATH --format envelope`.
-- The existing v1 `RepositoryAnalysis.to_dict()` format remains unchanged.
+See [discovery](lens-discovery.md), [configuration](configuration.md), [resource budgets](resource-budgets.md) and [security](security.md).
 
-- `catch.lens.analyze_control_flow(source, threshold=10)` and\n  `analyze_repository_control_flow(root, threshold=10)` expose Phase 2B\n  facts separately from the unchanged base v1 analysis schema.\n  See [control-flow metrics](lens-control-flow.md).\n\n## Planned modules
+### Additional Lens interfaces
 
-| Module | Responsibility |
-| --- | --- |
-| Forge | Candidate test generation |
-| Runtime | Isolated execution and structured results |
-| Scope | Line/branch coverage and gaps |
-| Mutator | Controlled mutations and detection |
-| Sentinel | Failure and boundary investigation |
-| Verify | Validate test meaning and reproducibility |
-| Intelligence | Evidence-backed explanation |
+- `catch.lens.analyze_dependencies(root)` returns repository facts, module index, import resolutions, graph edges and SCC groups. Confirmed and possible edges remain distinct. See [dependency analysis](lens-dependencies.md).
+- `catch.lens.envelope.AnalysisEnvelope.from_analysis(analysis)` provides a deterministic digest and verification method for the base report. The CLI exposes `catch analyze PATH --format envelope`. The digest covers report facts rather than raw source bytes; the existing v1 base report contract is unchanged.
+- `catch.lens.analyze_control_flow(source, threshold=10)` and `analyze_repository_control_flow(root, threshold=10)` provide static flow and complexity facts independently of the base v1 report. See [control-flow metrics](lens-control-flow.md).
+- Validated configuration, best-effort budget reports and bounded persistent syntax caching are available. Cache use is opt-in for analysis and metrics; budget reports are uncached.
 
-Future extension points include a language adapter contract (Python, then
-Java), a provider-independent inference interface, optional Rust acceleration
-after profiling, a FastAPI/React dashboard, and a policy-driven sandbox.
-None of these extensions are implemented in this phase.
+## Phase 3: Runtime, pytest and coverage
+
+Runtime separates execution requests, budgets and results from backend implementation. Versioned contracts allow structured reporting independently of the selected backend.
+
+- **Trusted local:** runs target code on the host with explicit trust authorization; not a sandbox.
+- **Restricted Docker:** uses an allowlisted prebuilt image, bounded private snapshots, read-only workspace, disabled execution networking, non-root execution and resource restrictions.
+- **Pytest adapter:** invokes pytest through the selected runtime and returns structured case outcomes.
+- **Scope:** collects statement/line coverage with coverage.py and structured test outcomes in one instrumented run. It reports per-file executable, missing and covered lines; incomplete or empty coverage can have null percentages.
+- **Pipeline:** `catch run PATH` integrates Lens and Scope results into a versioned JSON report. It records stage errors, completeness and test success separately and retains partial evidence when possible.
+
+Coverage is not a measure of test correctness. A test failure can coexist with a complete coverage report. Project dependencies must exist before execution; no automatic install occurs. See [pytest integration](pytest-integration.md), [Docker setup](pytest-docker.md), [Scope](scope.md), [end-to-end pipeline](end-to-end.md) and [security](security.md).
+
+## Planned and in-development modules
+
+| Component | Status | Responsibility |
+| --- | --- | --- |
+| Intelligent test selection | Phase 4, in development | Select relevant existing tests |
+| Forge | Planned | Generate candidate tests |
+| Mutator | Planned | Controlled mutations and detection |
+| Sentinel | Planned | Failure and boundary investigation |
+| Verify | Planned | Validate tests and reproducibility |
+| Intelligence | Planned | Evidence-backed explanations |
+
+Additional language adapters, local inference, potential Rust acceleration, a web API and dashboard are future directions, not implemented capabilities. Scope currently provides line coverage only; branch coverage remains future work. Development decisions are recorded in [decisions.md](decisions.md).
