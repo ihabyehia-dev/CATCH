@@ -15,6 +15,8 @@ from catch.runtime.enums import ExecutionOutcome
 from catch.runtime.models import ExecutionRequest, ExecutionResult
 
 _IMAGE = "python:3.12-slim"
+_PYTEST_IMAGE = "catch-pytest:3.12"
+_ALLOWED_IMAGES = frozenset((_IMAGE, _PYTEST_IMAGE))
 _DOCKER_TIMEOUT = 30
 _PREPARATION_TIMEOUT = 120
 
@@ -28,7 +30,7 @@ _PREPARE_SCRIPT = (
 
 class DockerBackend:
     def __init__(self, image: str = _IMAGE) -> None:
-        if image != _IMAGE:
+        if image not in _ALLOWED_IMAGES:
             raise ValueError("Docker image is not allowlisted")
         self.image = image
 
