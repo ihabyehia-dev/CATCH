@@ -75,6 +75,18 @@ def build_parser() -> argparse.ArgumentParser:
             type=Path,
             help="opt-in trusted persistent syntax cache outside the target repository",
         )
+    run = subparsers.add_parser("run", help="run Lens, pytest, and Scope together")
+    run.add_argument("path", metavar="PATH", help="repository root directory")
+    run.add_argument("--backend", choices=("docker", "local"), default="docker")
+    run.add_argument(
+        "--trust-local", action="store_true", help="authorize local code execution"
+    )
+    run.add_argument("--source", default=".", help="relative coverage source")
+    run.add_argument(
+        "--pytest-arg", action="append", default=[], help="pytest argument (repeatable)"
+    )
+    run.add_argument("--python", default="python", help="local Python executable")
+    run.add_argument("--format", choices=("json", "text"), default="json")
     return parser
 
 
@@ -129,6 +141,53 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_USAGE
+    if args.command == "run":
+        from catch.pipeline import run_pipeline
+        from catch.runtime.backends.docker import DockerBackend
+        from catch.runtime.backends.local import LocalBackend
+
+        if args.backend == "local" and not args.trust_local:
+            print(
+                "catch: error: local execution requires --trust-local", file=sys.stderr
+            )
+            return EXIT_USAGE
+        try:
+            backend = (
+                DockerBackend(image="catch-pytest:3.12")
+                if args.backend == "docker"
+                else LocalBackend()
+            )
+            result = run_pipeline(
+                backend,
+                Path(args.path),
+                source=args.source,
+                args=tuple(args.pytest_arg),
+                trusted_local=args.trust_local,
+                python_executable=args.python,
+            )
+        except (InvalidRepositoryError, ValueError) as exc:
+            print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+            return (
+                EXIT_INVALID_PATH
+                if isinstance(exc, InvalidRepositoryError)
+                else EXIT_USAGE
+            )
+        if args.format == "json":
+            print(
+                json.dumps(
+                    result.to_dict(), indent=2, sort_keys=True, ensure_ascii=True
+                )
+            )
+        else:
+            print(f"CATCH pipeline: backend={result.backend}")
+            print(
+                f"analysis: {'complete' if result.analysis is not None else result.analysis_error}"
+            )
+            print(f"coverage: {result.coverage.percent if result.coverage else None}%")
+            print(f"tests passed: {result.tests_passed}")
+            if result.coverage_error:
+                print(f"coverage error: {_safe_text(result.coverage_error)}")
+        return EXIT_OK if result.complete and result.tests_passed else EXIT_DIAGNOSTICS
     if args.command == "metrics" and args.threshold < 1:
         parser.error("--threshold must be positive")
     try:
