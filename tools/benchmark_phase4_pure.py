@@ -5,10 +5,8 @@ This is not a benchmark of arbitrary pytest suites or Phase 3 execution.
 from __future__ import annotations
 
 import json
-import os
 import statistics
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
