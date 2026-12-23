@@ -1,160 +1,108 @@
-<div align="center">
-
 # CATCH
 
 **Code, Analysis, Testing, Coverage & Handling**
 
-### Catch bugs before they catch you.
+*Catch bugs before they catch you.*
 
-A local-first, AI-powered software testing platform designed to generate meaningful tests, uncover hidden defects, and evaluate how software behaves when things go wrong.
-
+[![CI](https://github.com/ihabyehia-dev/CATCH/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ihabyehia-dev/CATCH/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12%2B-blue)
 ![Status](https://img.shields.io/badge/status-early%20alpha-orange)
-![CI](https://github.com/ihabyehia-dev/CATCH/actions/workflows/ci.yml/badge.svg)
-![Python](https://img.shields.io/badge/core-Python-3776AB?logo=python&logoColor=white)
-![License](https://img.shields.io/badge/license-MIT-blue)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[Vision](#vision) · [Capabilities](#planned-capabilities) · [Architecture](#proposed-architecture) · [Roadmap](#roadmap) · [Contributing](#contributing)
+CATCH is a local-first software testing and analysis platform for Python projects. It combines deterministic source analysis, controlled test execution and coverage reporting to help developers understand their code and evaluate the effectiveness of their tests.
 
-</div>
+The long-term goal is an evidence-driven, AI-assisted testing workflow that identifies weak assertions, untested paths and meaningful defects without requiring a paid AI service.
 
-> **Project status — early alpha:** CATCH currently provides deterministic, non-executing Python source analysis: repository discovery, bounded AST parsing, typed result models, module indexing, conservative local import resolution, dependency graphs, circular dependency groups, and versioned SHA-256 report envelopes. The CLI supports repository summaries in text, JSON, envelope and opt-in budget-report formats, project configuration with ignore patterns, plus a separate `catch metrics PATH --threshold 10` command. Dependency analysis is currently a Python API, not a CLI subcommand. **CATCH does not yet execute tests, generate AI tests, measure coverage, or provide a dashboard.** No package has been published.
+> **Development status:** Early alpha. Phases 1–3 are merged into `main`, including the end-to-end analysis, pytest and coverage pipeline. Phase 4 (intelligent test selection) is under active development on a separate branch. AI-powered test generation, mutation testing and a dashboard are not yet implemented.
 
-## What works today
+[Capabilities](#current-capabilities) · [Quick start](#quick-start) · [Architecture](#architecture) · [Security](#security-model) · [Roadmap](#development-roadmap) · [Validation](#engineering-and-validation)
 
-| Feature | Access | Status |
-| --- | --- | --- |
-| Python repository discovery and AST facts | `catch analyze PATH` / Python API | Implemented |
-| Versioned JSON report | `catch analyze PATH --format json` | Implemented |
-| SHA-256 report envelope | `catch analyze PATH --format envelope` | Implemented |
-| Local module index and import resolution | `catch.lens.analyze_dependencies(PATH)` | Implemented |
-| Dependency graph and cyclic SCC groups | `catch.lens.analyze_dependencies(PATH)` | Implemented |
-| Branch/exception/complexity metrics | `catch metrics PATH` / Python API | Implemented (static facts) |
-| Project configuration and ignore patterns | `[tool.catch]` / `catch.toml` / `--config` | Implemented |
-| Opt-in repository-wide analysis budgets | `catch analyze PATH --format budget` | Implemented (best effort) |
-| Persistent syntax cache | `catch.lens.cache.AnalysisCache` | Opt-in via `--cache-dir` for analyze and metrics |
-| Sandboxed test execution, AI generation, coverage, mutation testing | — | Planned |
+## Current capabilities
 
-The envelope digest identifies the canonical **analysis report**, not the raw repository tree. It is not a cryptographic signature or evidence that all files were successfully analyzed. Import resolution is intentionally conservative: possible dependencies are kept separate from confirmed edges, and static cycles are not proof of runtime import failures.
+The following features are available on `main`.
 
-See [control-flow metrics](docs/lens-control-flow.md), [dependency analysis](docs/lens-dependencies.md), [configuration](docs/configuration.md), [resource budgets](docs/resource-budgets.md), [limitations](docs/limitations.md), and [security](docs/security.md) for precise behavior and boundaries.
-
-## Vision
-
-Passing tests do not necessarily mean software is correct. High coverage can conceal weak assertions, untested boundaries, unexpected inputs and failure paths.
-
-CATCH aims to combine local AI inference with deterministic software testing techniques in a single evidence-driven workflow. Its purpose is not merely to generate more tests, but to help developers build tests that detect meaningful defects.
-
-**Don't just test whether software works. Test how it behaves when everything goes wrong.**
-
-## Planned capabilities
-
-| Module | Responsibility |
+| Component | Implemented capabilities |
 | --- | --- |
-| CATCH Lens | Analyze source structure, dependencies, branches and exception paths. |
-| CATCH Forge | Generate targeted unit, boundary, regression and failure-path tests. |
-| CATCH Runtime | Execute tests with bounded resources, timeouts and structured results. |
-| CATCH Scope | Measure line and branch coverage and identify gaps. |
-| CATCH Mutator | Evaluate test effectiveness against controlled code mutations. |
-| CATCH Sentinel | Investigate unexpected inputs, exceptions and failure scenarios. |
-| CATCH Verify | Validate generated tests, assertions and reproducibility. |
-| CATCH Intelligence | Explain findings using source code and observed execution evidence. |
+| **Lens — source intelligence** | Deterministic Python file discovery, bounded AST parsing, typed results and repository-level analysis |
+| **Dependency analysis** | Module indexing, conservative local import resolution, dependency graphs and circular dependency groups |
+| **Control-flow metrics** | Static branch, exception and complexity metrics |
+| **Configuration and caching** | Validated TOML configuration, ignore patterns, opt-in resource budgets and persistent syntax caching |
+| **Reporting** | Text and versioned JSON reports, analysis report envelopes with SHA-256 digests |
+| **Runtime — execution** | Typed execution contracts, trusted local and restricted Docker backends, bounded disposable workspace infrastructure |
+| **Pytest integration** | Structured test execution and per-test results |
+| **Scope — coverage** | Baseline Python line coverage, with executable, covered and missing lines per file |
+| **End-to-end pipeline** | One workflow combining Lens analysis, a single instrumented pytest run and coverage results into a versioned JSON report |
 
-The first release will focus on Python repositories. Additional target languages may be considered after the core workflow is validated.
+Static analysis does not import or run target Python code. Runtime execution is a separate, explicit stage. Dependency analysis is available through the Python API; it is not a dedicated CLI subcommand.
 
-## Proposed architecture
+## Quick start
 
-```mermaid
-flowchart TD
-    UI["Dashboard / CLI"] --> CORE["Python orchestration core"]
-    CORE --> LENS["Source intelligence"]
-    CORE --> AI["Local AI inference"]
-    CORE --> EXEC["Isolated test execution"]
-    LENS --> NATIVE["Optional Rust native extensions"]
-    AI --> EXEC
-    EXEC --> VERIFY["Coverage / mutation / verification"]
-    VERIFY --> CORE
-    CORE --> DATA["SQLite results and cache"]
-    CORE --> REPORT["Evidence-based reports"]
+### Requirements
+
+- Python 3.12 or newer.
+- Git to clone the repository.
+- Docker and the dedicated CATCH pytest image for restricted Docker execution.
+
+CATCH is currently distributed as source. The Python distribution is named `catch-testing`, while its import package and CLI are named `catch`. There is no published PyPI release yet.
+
+### Installation — Windows PowerShell
+
+```powershell
+git clone https://github.com/ihabyehia-dev/CATCH.git
+cd CATCH
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\catch.exe --version
+.\.venv\Scripts\catch.exe --help
 ```
 
-### Technology stack
+### Installation — Linux/macOS
 
-| Layer | Proposed technology |
-| --- | --- |
-| Core and orchestration | Python, FastAPI |
-| Native acceleration | Rust, PyO3, Maturin |
-| Source analysis | Python AST; Tree-sitter where appropriate |
-| Local inference | Ollama |
-| Test execution | pytest, pytest-xdist |
-| Property-based testing | Hypothesis |
-| Coverage and mutation | coverage.py, mutmut |
-| Dashboard | React, TypeScript |
-| Persistence | SQLite |
-| Execution isolation | Docker and additional resource and permission controls |
-| Continuous integration | GitHub Actions |
-| Distribution | PyPI and prebuilt native wheels where applicable |
+```bash
+git clone https://github.com/ihabyehia-dev/CATCH.git
+cd CATCH
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+catch --version
+catch --help
+```
 
-Python will provide the initial reference implementation. Rust extensions will be introduced only for measured bottlenecks, with equivalent behavior verified against the reference implementation. The stack remains subject to evaluation.
+For the examples below, use an activated environment or the installed executable. On Windows without activation, replace `catch` with `& .\.venv\Scripts\catch.exe`.
 
-## Testing methodology
+### Analyze a repository
 
-1. Inspect repository structure and establish a baseline.
-2. Identify uncovered branches, risky boundaries and exception paths.
-3. Generate candidate tests grounded in source code and available specifications.
-4. Execute candidates in a controlled environment and validate their behavior.
-5. Measure coverage and mutation outcomes.
-6. Investigate surviving mutations, weak assertions and unstable results.
-7. Refine candidates within explicit execution and inference budgets.
-8. Present reproducible evidence for developer review.
+```bash
+catch analyze .
+catch analyze . --format json
+catch analyze . --format envelope
+catch analyze . --format budget
+catch metrics . --threshold 10
+```
 
-Generated tests must not be treated as correct merely because they pass. Failing tests may reveal real defects or invalid assumptions and require review. Coverage and mutation scores are useful signals, not proofs of correctness.
+Use `--cache-dir` on the analysis or metrics commands to opt in to persistent syntax caching. Use `catch.toml`, a `[tool.catch]` section in `pyproject.toml`, or an explicit `--config` argument for project configuration.
 
-## Performance and evaluation
+### Run tests and collect coverage
 
-CATCH will prioritize **defect detection per unit of time**, rather than speed at the expense of test quality.
+The integrated command combines static analysis with pytest and Scope. Docker is the default backend; it requires Docker to be available and the dedicated `catch-pytest:3.12` image to be built in advance. See the [Docker setup guide](docs/pytest-docker.md).
 
-Planned optimization techniques include incremental analysis, dependency-aware test selection, parallel execution, content-addressed caching, bounded mutation testing and targeted AI context selection.
+```bash
+catch run . --backend docker --source src --pytest-arg=-q
+```
 
-Performance claims will be supported by reproducible benchmarks that record hardware, model configuration, repository revision, execution budgets and tool versions.
+For repositories you explicitly trust, local execution is also available:
 
-| Evaluation dimension | Planned measurement |
-| --- | --- |
-| Speed | End-to-end runtime, stage latency and incremental runtime |
-| Test effectiveness | Known defects detected, mutation score and branch coverage changes |
-| Test validity | Executable candidates, invalid assertions and flaky outcomes |
-| Resource efficiency | CPU, GPU and memory usage |
-| Reliability | Repeated runs, timeout handling and recovery |
-| Native acceleration | Python reference versus Rust implementation on equivalent workloads |
+```bash
+catch run . --backend local --trust-local --python python --source src
+```
 
-No performance results are available yet.
+**Local execution runs target code directly on the host.** Use it only for trusted repositories, and provide the appropriate Python interpreter and dependencies. No project-specific dependencies are installed automatically at execution time. Adjust the example source path and pytest arguments for the target repository.
 
-## Design principles
+The default pipeline output is JSON. It distinguishes analysis and execution errors, whether the report is complete, and whether tests passed. Coverage collection and structured test results come from the same instrumented run, and partial results can be preserved when a stage fails.
 
-- **Local-first:** Aim to support local inference without mandatory paid AI APIs.
-- **Evidence over speculation:** Distinguish observed results from model-generated hypotheses.
-- **Developer control:** Generated tests are reviewable; production source changes are not automatically applied.
-- **Secure by design:** Treat repository code and generated tests as potentially untrusted; restrict credentials, network access, filesystem access and execution resources.
-- **Performance with correctness:** Optimize only after profiling and preserve behavior through regression tests.
-- **Extensibility:** Separate language-specific adapters from shared orchestration and reporting.
+See the [end-to-end guide](docs/end-to-end.md) for output fields, exit codes and constraints.
 
-## Roadmap
-
-- [ ] **Foundation:** Define interfaces, result schemas, repository analysis and baseline execution.
-  - [x] Typed Lens results, deterministic discovery and AST parsing.
-  - [x] Repository aggregation and text/JSON analysis CLI.
-  - [x] Static module indexing, import resolution, dependency graph and cyclic SCC detection.
-  - [x] Versioned, content-addressed analysis envelopes.
-  - [ ] Sandboxed baseline execution.
-- [ ] **Testing intelligence:** Integrate local inference, targeted test generation and validation.
-- [ ] **Verification:** Add coverage, mutation testing, property-based testing and failure analysis.
-- [ ] **Performance:** Profile real workloads, implement caching and parallel execution, evaluate Rust acceleration.
-- [ ] **Developer experience:** Build the CLI, dashboard and structured reporting.
-- [ ] **Public beta:** Validate installation, security controls, benchmarks and documentation.
-- [ ] **Stable release:** Publish supported packages and address beta feedback.
-
-Milestones are planned, not delivery commitments.
-
-## Dependency analysis (Python API)
+### Inspect dependencies through Python
 
 ```python
 from catch.lens import analyze_dependencies
@@ -164,57 +112,149 @@ print(result.graph.to_dict())
 print(result.circular.cycles)
 ```
 
-The graph distinguishes confirmed and possible edges. See [the dependency analysis contract](docs/lens-dependencies.md).
+The graph distinguishes confirmed edges from possible edges. A detected static cycle is not, by itself, evidence of a runtime import failure. See the [dependency analysis contract](docs/lens-dependencies.md).
 
-## Getting started
+## Architecture
 
-CATCH requires Python 3.12 or newer. Install the development package from a trusted checkout in an isolated environment:
+The current implementation separates static analysis, execution, test instrumentation and report orchestration.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[dev]"
-catch --version
-catch --help
-catch analyze .
-catch analyze . --format json
-catch analyze . --format envelope
+```mermaid
+flowchart TD
+    A["Python repository"] --> L["Lens: static source analysis"]
+    A --> P["Pipeline: catch run"]
+    P --> L
+    P --> S["Scope: instrumented pytest"]
+    S --> R["Runtime"]
+    R --> D["Restricted Docker backend"]
+    R --> T["Explicitly trusted local backend"]
+    R --> E["Structured execution results"]
+    E --> S
+    S --> C["Test results + line coverage"]
+    L --> J["Versioned pipeline report"]
+    C --> J
 ```
 
-On Windows PowerShell, use `.venv\Scripts\python.exe -m pip install -e ".[dev]"` and `.venv\Scripts\catch.exe --version` without activating the environment.
+| Technology | Role today |
+| --- | --- |
+| Python 3.12+ | Core implementation, CLI and orchestration |
+| Python AST | Non-executing source analysis |
+| pytest | Test execution and structured test outcomes |
+| Docker | Restricted execution backend |
+| Ruff, mypy, pytest | Code quality, static typing and regression testing |
+| GitHub Actions | Cross-platform continuous integration |
 
-The distribution is named `catch-testing`; the import package and console command are both `catch`. No package has been published to PyPI. The CLI provides version, help and repository analysis with text, versioned JSON, or a content-addressed JSON envelope. The envelope SHA-256 digest hashes the canonical serialized analysis report; it is not a hash of all source bytes and is not a security signature. Exit codes: 0 clean analysis, 2 usage error, 3 invalid path, 4 analysis completed with diagnostics. Run the installed command from a trusted working directory and pass the repository path as data.
+Rust native extensions, local model inference, web APIs and a graphical dashboard are possible future additions. They are not part of the current implementation.
 
-Development checks: `python -m ruff check .`, `python -m ruff format --check .`, `python -m mypy src`, and `python -m pytest -q`. The CI matrix covers Ubuntu and Windows with Python 3.12 and 3.13.
+## Security model
+
+CATCH treats test execution as more sensitive than source inspection.
+
+- Static Lens analysis inspects repository files without executing them.
+- The Docker runtime applies an image allowlist, network isolation, non-root execution, workspace access restrictions and execution resource limits.
+- Execution uses disposable workspace infrastructure rather than assuming the original working directory can safely be modified.
+- The local backend requires explicit trust authorization and is not a sandbox.
+- Dependency installation is not performed automatically during execution.
+- Timeouts and resource restrictions reduce risk; they do not constitute a guarantee that arbitrary untrusted code is safe.
+
+The SHA-256 analysis envelope identifies a canonical analysis report. It does not authenticate the source repository, prove that every file was analyzed or act as a cryptographic signature.
+
+For details, consult the [security documentation](docs/security.md), [resource budget contract](docs/resource-budgets.md) and [pytest Docker guide](docs/pytest-docker.md).
+
+## Development roadmap
+
+| Milestone | Status | Scope |
+| --- | --- | --- |
+| Phase 1 — Foundation | Merged | Python package, CLI, discovery, AST facts and typed analysis |
+| Phase 2 — Source intelligence | Merged | Dependency analysis, report envelopes, control-flow metrics, resource controls and caching |
+| Phase 3A — Runtime contracts | Merged | Typed and versioned execution contracts |
+| Phase 3B — Execution and isolation | Merged | Local/Docker backends, snapshot preparation and security hardening |
+| Phase 3C — Pytest integration | Merged | Structured test execution |
+| Phase 3D — Scope coverage | Merged | Baseline Python line coverage |
+| Phase 3E — Pipeline integration | Merged | Unified analysis, pytest and coverage workflow |
+| Phase 4 — Intelligent test selection | In development | Test selection work on the dedicated feature branch; not yet available on main |
+| AI-assisted test generation and verification | Planned | Generate and validate targeted candidate tests using local inference |
+| Mutation and advanced failure analysis | Planned | Evaluate test effectiveness and investigate surviving defects |
+| Performance and developer experience | Planned | Benchmarking, potential native acceleration, expanded reporting and dashboard |
+
+Representative merged changes:
+
+- Phase 2: [dependency graphs #11](https://github.com/ihabyehia-dev/CATCH/pull/11), [report envelopes #12](https://github.com/ihabyehia-dev/CATCH/pull/12), [metrics #15](https://github.com/ihabyehia-dev/CATCH/pull/15), [configuration #16](https://github.com/ihabyehia-dev/CATCH/pull/16), [budgets #17](https://github.com/ihabyehia-dev/CATCH/pull/17) and [cache integration #20](https://github.com/ihabyehia-dev/CATCH/pull/20).
+- Phase 3: [runtime backends #22](https://github.com/ihabyehia-dev/CATCH/pull/22), [snapshot isolation #23](https://github.com/ihabyehia-dev/CATCH/pull/23), [execution contracts #24](https://github.com/ihabyehia-dev/CATCH/pull/24), [security hardening #25](https://github.com/ihabyehia-dev/CATCH/pull/25), [pytest #26](https://github.com/ihabyehia-dev/CATCH/pull/26), [Scope #27](https://github.com/ihabyehia-dev/CATCH/pull/27) and [pipeline #28](https://github.com/ihabyehia-dev/CATCH/pull/28).
+
+Follow Phase 4 on [`feat/phase-4-intelligent-test-selection`](https://github.com/ihabyehia-dev/CATCH/tree/feat/phase-4-intelligent-test-selection). Planned milestones are subject to implementation and validation.
+
+## Engineering and validation
+
+The repository uses a typed Python package, modular components, automated regression and integration tests, documented engineering decisions and pull-request-based development.
+
+The Phase 3E merge ([commit `41850b4`](https://github.com/ihabyehia-dev/CATCH/commit/41850b4c49fa8408d87ce478b71f174591755799), December 23, 2026) completed [CI run #86](https://github.com/ihabyehia-dev/CATCH/actions/runs/51241882692) successfully across all four matrix jobs:
+
+| Environment | Python 3.12 | Python 3.13 |
+| --- | --- | --- |
+| Ubuntu 24.04 | Passed | Passed |
+| Windows | Passed | Passed |
+
+The associated [Phase 3E PR #28](https://github.com/ihabyehia-dev/CATCH/pull/28) records 288 passing tests, six expected Windows-specific skips and a successful real Docker integration test. These are historical validation results for that milestone, not a guarantee for every future revision or environment.
+
+Run the development checks from the repository root:
+
+```bash
+python -m ruff check .
+python -m ruff format --check .
+python -m mypy src
+python -m pytest -q
+```
+
+Docker-dependent tests require the appropriate runtime and image. Refer to [GitHub Actions](https://github.com/ihabyehia-dev/CATCH/actions) for current CI results, including any skips or warnings.
+
+## Repository layout
+
+```text
+CATCH/
+├── .github/workflows/   Continuous integration
+├── docker/              Execution image definitions
+├── docs/                Architecture, contracts and developer guides
+├── src/catch/           Python implementation
+├── tests/               Automated test suite
+├── tools/               Development and verification utilities
+├── pyproject.toml       Packaging and tooling configuration
+└── LICENSE              MIT license
+```
 
 ## Documentation
 
-- [Architecture and implemented Lens pipeline](docs/architecture.md)
-- [Dependency analysis API and certainty rules](docs/lens-dependencies.md)
-- [Engineering decisions](docs/decisions.md)
-- [Security boundaries and future requirements](docs/security.md)
-- [Development and verification commands](docs/development.md)
-- [Limitations and next steps](docs/limitations.md)
+| Guide | Purpose |
+| --- | --- |
+| [Architecture](docs/architecture.md) | Source analysis design and structure |
+| [Engineering decisions](docs/decisions.md) | Technical decisions and trade-offs |
+| [Dependency analysis](docs/lens-dependencies.md) | Graph semantics and import resolution |
+| [Control-flow metrics](docs/lens-control-flow.md) | Static metric definitions |
+| [Configuration](docs/configuration.md) | Project configuration and ignore settings |
+| [Resource budgets](docs/resource-budgets.md) | Analysis resource limits |
+| [Pytest integration](docs/pytest-integration.md) | Test execution and reporting |
+| [Docker execution](docs/pytest-docker.md) | Image preparation and execution constraints |
+| [Scope coverage](docs/scope.md) | Coverage measurement and limitations |
+| [End-to-end pipeline](docs/end-to-end.md) | Integrated CLI and report contract |
+| [Security](docs/security.md) | Security boundaries and assumptions |
+| [Development](docs/development.md) | Development workflow and checks |
 
-The current static analyzer is not an automated testing engine yet. No live
-AI evaluation, sandboxed test execution or performance benchmark is claimed.
+## Current limitations
+
+- The current target is Python repositories using pytest.
+- Coverage is baseline line coverage; branch coverage is not implemented yet.
+- Running a project's tests requires the necessary dependencies to be available beforehand.
+- Static metrics and coverage measurements are indicators, not proofs of correctness.
+- Intelligent test selection is in development. AI-generated tests, mutation testing, native acceleration and a dashboard remain future work.
+- No performance benchmark, production-readiness claim or comprehensive security guarantee is made.
 
 ## Contributing
 
-Early architectural feedback, testing methodology discussions and reproducible use cases are welcome through [GitHub Issues](https://github.com/ihabyehia-dev/CATCH/issues).
-
-Implementation contributions should be discussed before substantial work begins. Contribution guidelines and development setup instructions will be published as the project matures.
+Feedback, reproducible bug reports and engineering discussions are welcome through [GitHub Issues](https://github.com/ihabyehia-dev/CATCH/issues). Please discuss substantial implementation changes before beginning work and include relevant regression tests with proposed fixes.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+CATCH is open source under the [MIT License](LICENSE).
 
----
+Created and maintained by [Ihab Yehia](https://github.com/ihabyehia-dev).
 
-<div align="center">
-
-**CATCH** · Intelligent testing. Measurable quality. Developer control.
-
-Created by [Ihab Yehia](https://github.com/ihabyehia-dev).
-
-</div>
+**CATCH — Intelligent testing. Measurable quality. Developer control.**
