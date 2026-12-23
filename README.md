@@ -51,7 +51,7 @@ CATCH is currently distributed as source. The Python distribution is named `catc
 git clone https://github.com/ihabyehia-dev/CATCH.git
 cd CATCH
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -e ".[runtime,dev]"
 .\.venv\Scripts\catch.exe --version
 .\.venv\Scripts\catch.exe --help
 ```
@@ -63,7 +63,7 @@ git clone https://github.com/ihabyehia-dev/CATCH.git
 cd CATCH
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[runtime,dev]"
 catch --version
 catch --help
 ```
@@ -84,7 +84,14 @@ Use `--cache-dir` on the analysis or metrics commands to opt in to persistent sy
 
 ### Run tests and collect coverage
 
-The integrated command combines static analysis with pytest and Scope. Docker is the default backend; it requires Docker to be available and the dedicated `catch-pytest:3.12` image to be built in advance. See the [Docker setup guide](docs/pytest-docker.md).
+The integrated command combines static analysis with pytest and Scope. Docker is the default backend. From the CATCH checkout, use a Linux-container Docker engine and build the allowlisted image before executing tests:
+
+```bash
+docker image inspect python:3.12-slim
+docker build --pull=false -f docker/pytest.Dockerfile -t catch-pytest:3.12 .
+```
+
+If the base image is missing, obtain and review it before building. Image construction can require network access to package artifacts; test execution uses no network and does not install dependencies. See the [Docker setup guide](docs/pytest-docker.md) and [Scope setup](docs/scope.md).
 
 ```bash
 catch run . --backend docker --source src --pytest-arg=-q
@@ -114,31 +121,42 @@ print(result.circular.cycles)
 
 The graph distinguishes confirmed edges from possible edges. A detected static cycle is not, by itself, evidence of a runtime import failure. See the [dependency analysis contract](docs/lens-dependencies.md).
 
+### Reproducible CLI demonstration (Windows PowerShell)
+
+With CATCH installed as above, activate the virtual environment or use the explicit executable path shown in the installation section. From the CATCH checkout, create a small, separate temporary project:
+
+```powershell
+$demo = Join-Path $env:TEMP ("catch-demo-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $demo | Out-Null
+'def add(a, b): return a + b' | Set-Content -Encoding ascii (Join-Path $demo "calculator.py")
+@('from calculator import add', '', 'def test_add():', '    assert add(2, 3) == 5') | Set-Content -Encoding ascii (Join-Path $demo "test_calculator.py")
+catch analyze $demo --format json
+catch run $demo --backend docker --source . --pytest-arg=-q
+```
+
+Build the Docker image first. The example is designed to produce static source facts and one passing pytest case together with a line-coverage report. Inspect `complete`, `tests_passed`, `coverage` and `errors` in the pipeline JSON rather than treating a successful process exit as proof of code correctness. These are expected outcomes of the example, not recorded benchmark or test results. The example files are outside the CATCH checkout.
+
+For trusted local execution, use the same installed interpreter with `--backend local --trust-local --python python` in an activated environment.
+
 ## Architecture
 
 The current implementation separates static analysis, execution, test instrumentation and report orchestration.
 
 ```mermaid
 flowchart TD
-    A["Python repository"] --> L["Lens: static source analysis"]
-    A --> P["Pipeline: catch run"]
-    P --> L
-    P --> S["Scope: instrumented pytest"]
-    S --> R["Runtime"]
-    R --> D["Restricted Docker backend"]
-    R --> T["Explicitly trusted local backend"]
-    R --> E["Structured execution results"]
-    E --> S
-    S --> C["Test results + line coverage"]
-    L --> J["Versioned pipeline report"]
-    C --> J
+    A["Python project"] --> L["Lens: static analysis"]
+    A --> P["Scope: pytest + coverage"]
+    P --> R["Runtime: Docker or trusted local"]
+    R --> T["Test outcomes + line coverage"]
+    L --> J["Pipeline: versioned JSON report"]
+    T --> J
 ```
 
 | Technology | Role today |
 | --- | --- |
 | Python 3.12+ | Core implementation, CLI and orchestration |
 | Python AST | Non-executing source analysis |
-| pytest | Test execution and structured test outcomes |
+| pytest and coverage.py | Test execution, structured outcomes and baseline line coverage |
 | Docker | Restricted execution backend |
 | Ruff, mypy, pytest | Code quality, static typing and regression testing |
 | GitHub Actions | Cross-platform continuous integration |
@@ -151,7 +169,7 @@ CATCH treats test execution as more sensitive than source inspection.
 
 - Static Lens analysis inspects repository files without executing them.
 - The Docker runtime applies an image allowlist, network isolation, non-root execution, workspace access restrictions and execution resource limits.
-- Execution uses disposable workspace infrastructure rather than assuming the original working directory can safely be modified.
+- Docker execution uses a bounded disposable workspace snapshot. Trusted local execution does not provide the same isolation.
 - The local backend requires explicit trust authorization and is not a sandbox.
 - Dependency installation is not performed automatically during execution.
 - Timeouts and resource restrictions reduce risk; they do not constitute a guarantee that arbitrary untrusted code is safe.
@@ -249,7 +267,7 @@ CATCH/
 
 ## Contributing
 
-Feedback, reproducible bug reports and engineering discussions are welcome through [GitHub Issues](https://github.com/ihabyehia-dev/CATCH/issues). Please discuss substantial implementation changes before beginning work and include relevant regression tests with proposed fixes.
+Feedback, reproducible bug reports and engineering discussions are welcome through [GitHub Issues](https://github.com/ihabyehia-dev/CATCH/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and review guidance.
 
 ## License
 
