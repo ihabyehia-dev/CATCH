@@ -1,8 +1,11 @@
 from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
+from typing import Any
 
 from catch.runtime.enums import ExecutionOutcome
+
+RUNTIME_SCHEMA_VERSION = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +34,17 @@ class ExecutionBudget:
         if self.max_processes <= 0:
             raise ValueError("Invalid process limit")
 
+    def to_dict(self) -> dict[str, int | float]:
+        return {
+            "max_snapshot_bytes": self.max_snapshot_bytes,
+            "max_snapshot_entries": self.max_snapshot_entries,
+            "timeout_seconds": self.timeout_seconds,
+            "max_output_bytes": self.max_output_bytes,
+            "memory_bytes": self.memory_bytes,
+            "cpu_limit": self.cpu_limit,
+            "max_processes": self.max_processes,
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class ExecutionRequest:
@@ -45,6 +59,15 @@ class ExecutionRequest:
         if any("\x00" in arg for arg in self.argv):
             raise ValueError("Command contains null bytes")
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": RUNTIME_SCHEMA_VERSION,
+            "root": self.root.as_posix(),
+            "argv": list(self.argv),
+            "budget": self.budget.to_dict(),
+            "trusted_local": self.trusted_local,
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class ExecutionResult:
@@ -55,3 +78,15 @@ class ExecutionResult:
     duration_seconds: float = 0.0
     backend: str = ""
     output_truncated: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": RUNTIME_SCHEMA_VERSION,
+            "outcome": self.outcome.value,
+            "exit_code": self.exit_code,
+            "stdout": self.stdout,
+            "stderr": self.stderr,
+            "duration_seconds": self.duration_seconds,
+            "backend": self.backend,
+            "output_truncated": self.output_truncated,
+        }
