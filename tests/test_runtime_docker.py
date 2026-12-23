@@ -52,6 +52,7 @@ def _mock_lifecycle(
     container_present: bool = False,
     volume_present: bool = False,
     preparation_error: Exception | None = None,
+    initialization_error: Exception | None = None,
     execution_result: ExecutionResult | None = None,
 ) -> tuple[DockerBackend, list[tuple[str, ...]]]:
     instance = DockerBackend()
@@ -80,6 +81,11 @@ def _mock_lifecycle(
 
         raise AssertionError(f"Unexpected Docker command: {args}")
 
+    def fake_initialize(volume, container):
+        commands.append(("initialize", volume, container))
+        if initialization_error is not None:
+            raise initialization_error
+
     def fake_prepare(volume, container, archive):
         commands.append(("prepare", volume, container))
 
@@ -100,6 +106,7 @@ def _mock_lifecycle(
         )
 
     monkeypatch.setattr(instance, "_docker", fake_docker)
+    monkeypatch.setattr(instance, "_initialize_volume", fake_initialize)
     monkeypatch.setattr(instance, "_prepare_volume", fake_prepare)
     monkeypatch.setattr(instance, "_run_container", fake_run)
 
@@ -222,8 +229,11 @@ def test_docker_volume_lifecycle(
 
     assert operations == [
         "volume",
+        "initialize",
         "prepare",
         "execute",
+        "rm",
+        "container",
         "rm",
         "container",
         "rm",
@@ -481,3 +491,64 @@ def test_docker_execution_command_is_restricted(
     ) in command
 
     assert "type=bind" not in " ".join(command)
+
+
+def test_docker_initialization_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    instance, commands = _mock_lifecycle(
+        monkeypatch, initialization_error=RuntimeError("Initialization rejected")
+    )
+    result = instance.execute(_request(tmp_path))
+    assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
+    assert not any(command[0] in ("prepare", "execute") for command in commands)
+    assert any(command[:2] == ("volume", "rm") for command in commands)
+    assert sum(command[:2] == ("rm", "-f") for command in commands) == 1
+
+
+def test_docker_initialization_command_is_restricted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = []
+
+    def fake_run(command, **kwargs):
+        captured.append(command)
+        return Mock(returncode=0, stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    DockerBackend()._initialize_volume("catch-workspace-test", "catch-initialize-test")
+    command = captured[0]
+    assert "--user=0:0" in command
+    assert "--cap-drop=ALL" in command
+    assert "--cap-add=CHOWN" in command
+    assert "--network=none" in command
+    assert "--read-only" in command
+    assert "--security-opt=no-new-privileges" in command
+    assert "--pull=never" in command
+    assert "type=volume,source=catch-workspace-test,target=/workspace" in command
+    assert "type=bind" not in " ".join(command)
+
+
+def test_docker_preparation_command_is_non_root(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = []
+
+    def fake_run(command, **kwargs):
+        captured.append(command)
+        return Mock(returncode=0, stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    with TemporaryFile(mode="w+b") as archive:
+        DockerBackend()._prepare_volume(
+            "catch-workspace-test", "catch-prepare-test", archive
+        )
+    command = captured[0]
+    assert "--user=65532:65532" in command
+    assert "--cap-drop=ALL" in command
+    assert "--cap-add=CHOWN" not in command
+    assert "--network=none" in command
+    assert "--read-only" in command
+    assert "--security-opt=no-new-privileges" in command
+    assert "type=volume,source=catch-workspace-test,target=/workspace" in command
