@@ -87,6 +87,48 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--python", default="python", help="local Python executable")
     run.add_argument("--format", choices=("json", "text"), default="json")
+    selection = subparsers.add_parser(
+        "select", help="conservative Git impact and test selection"
+    )
+    selection.add_argument("path", metavar="PATH")
+    selection.add_argument("--base", help="Git revision to compare with HEAD")
+    selection.add_argument(
+        "--mode", choices=("full", "conservative", "optimized"), default="conservative"
+    )
+    selection.add_argument("--format", choices=("json", "text"), default="json")
+    selection.add_argument(
+        "--evidence", type=Path, help="validated full-suite evidence JSON"
+    )
+    selected_run = subparsers.add_parser(
+        "select-run", help="run selection through secure Phase 3 pipeline"
+    )
+    selected_run.add_argument("path", metavar="PATH")
+    selected_run.add_argument("--base")
+    selected_run.add_argument(
+        "--mode", choices=("full", "conservative", "optimized"), default="conservative"
+    )
+    selected_run.add_argument("--evidence", type=Path)
+    selected_run.add_argument(
+        "--backend", choices=("docker", "local"), default="docker"
+    )
+    selected_run.add_argument("--trust-local", action="store_true")
+    selected_run.add_argument("--format", choices=("json", "text"), default="json")
+    pure = subparsers.add_parser(
+        "pure-select-run", help="evaluate only audited literal-only test pairs (not pytest)"
+    )
+    pure.add_argument("path", metavar="PATH")
+    pure.add_argument("--base")
+    pure.add_argument("--full", action="store_true", help="evaluate all audited pairs")
+    evidence_build = subparsers.add_parser(
+        "select-record", help="record passing full-suite per-test coverage evidence"
+    )
+    evidence_build.add_argument("path", metavar="PATH")
+    evidence_build.add_argument("--output", type=Path, required=True)
+    evidence_build.add_argument(
+        "--backend", choices=("docker", "local"), default="docker"
+    )
+    evidence_build.add_argument("--trust-local", action="store_true")
+    evidence_build.add_argument("--format", choices=("json", "text"), default="json")
     return parser
 
 
@@ -141,6 +183,121 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_USAGE
+    if args.command == "pure-select-run":
+        from dataclasses import asdict
+
+        from catch.selection.pure import run_pure_selection
+
+        try:
+            pure_decision = run_pure_selection(
+                Path(args.path), base=args.base, optimized=not args.full
+            )
+        except (InvalidRepositoryError, ValueError, OSError) as exc:
+            print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+            return EXIT_USAGE
+        print(json.dumps(asdict(pure_decision), indent=2, sort_keys=True))
+        return EXIT_DIAGNOSTICS if pure_decision.status == "fallback" or pure_decision.failed else EXIT_OK
+    if args.command == "select-record":
+        from catch.pipeline import run_pipeline
+        from catch.runtime.backends.docker import DockerBackend
+        from catch.runtime.backends.local import LocalBackend
+        from catch.selection.evidence import build_evidence, write_evidence
+
+        if args.backend == "local" and not args.trust_local:
+            print(
+                "catch: error: local execution requires --trust-local", file=sys.stderr
+            )
+            return EXIT_USAGE
+        backend = (
+            DockerBackend(image="catch-pytest:3.12")
+            if args.backend == "docker"
+            else LocalBackend()
+        )
+        try:
+            report = run_pipeline(
+                backend, Path(args.path), trusted_local=args.trust_local
+            )
+            if report.coverage is None:
+                raise ValueError(report.coverage_error or "Coverage unavailable")
+            evidence = build_evidence(Path(args.path).resolve(), report.coverage)
+            write_evidence(args.output, evidence)
+        except (ValueError, OSError) as exc:
+            print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+            return EXIT_DIAGNOSTICS
+        if args.format == "json":
+            print(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "recorded_tests": len(evidence["tests"]),
+                        "output": str(args.output),
+                    },
+                    sort_keys=True,
+                )
+            )
+        else:
+            print(f"Recorded {len(evidence['tests'])} tests")
+        return EXIT_OK
+    if args.command == "select":
+        from catch.selection import intelligent_select
+
+        decision = intelligent_select(
+            Path(args.path), base=args.base, mode=args.mode, evidence_path=args.evidence
+        )
+        selection_result = decision.selection
+        if args.format == "json":
+            print(
+                json.dumps(
+                    decision.to_dict(), indent=2, sort_keys=True, ensure_ascii=True
+                )
+            )
+        else:
+            print(f"CATCH selection: {len(selection_result.selected_tests)} test files")
+            print(f"fallback full suite: {decision.evidence_status != 'valid'}")
+            for reason in selection_result.reasons:
+                print(f"reason: {_safe_text(reason)}")
+            if selection_result.error:
+                print(f"error: {_safe_text(selection_result.error)}")
+        return EXIT_DIAGNOSTICS if selection_result.error else EXIT_OK
+    if args.command == "select-run":
+        from catch.runtime.backends.docker import DockerBackend
+        from catch.runtime.backends.local import LocalBackend
+        from catch.selection import run_selected
+
+        if args.backend == "local" and not args.trust_local:
+            print(
+                "catch: error: local execution requires --trust-local", file=sys.stderr
+            )
+            return EXIT_USAGE
+        backend = (
+            DockerBackend(image="catch-pytest:3.12")
+            if args.backend == "docker"
+            else LocalBackend()
+        )
+        try:
+            decision, report = run_selected(
+                backend,
+                Path(args.path),
+                base=args.base,
+                mode=args.mode,
+                evidence_path=args.evidence,
+                trusted_local=args.trust_local,
+            )
+        except (InvalidRepositoryError, ValueError) as exc:
+            print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+            return EXIT_USAGE
+        payload = {
+            "schema_version": 1,
+            "selection": decision.to_dict(),
+            "pipeline": report.to_dict(),
+        }
+        if args.format == "json":
+            print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
+        else:
+            print(
+                f"CATCH selection execution: {decision.evidence_status}; selected={len(decision.selected_nodes)}"
+            )
+        return EXIT_OK if report.tests_passed is True else EXIT_DIAGNOSTICS
     if args.command == "run":
         from catch.pipeline import run_pipeline
         from catch.runtime.backends.docker import DockerBackend
@@ -157,7 +314,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if args.backend == "docker"
                 else LocalBackend()
             )
-            result = run_pipeline(
+            pipeline_result = run_pipeline(
                 backend,
                 Path(args.path),
                 source=args.source,
@@ -175,19 +332,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.format == "json":
             print(
                 json.dumps(
-                    result.to_dict(), indent=2, sort_keys=True, ensure_ascii=True
+                    pipeline_result.to_dict(),
+                    indent=2,
+                    sort_keys=True,
+                    ensure_ascii=True,
                 )
             )
         else:
-            print(f"CATCH pipeline: backend={result.backend}")
+            print(f"CATCH pipeline: backend={pipeline_result.backend}")
             print(
-                f"analysis: {'complete' if result.analysis is not None else result.analysis_error}"
+                f"analysis: {'complete' if pipeline_result.analysis is not None else pipeline_result.analysis_error}"
             )
-            print(f"coverage: {result.coverage.percent if result.coverage else None}%")
-            print(f"tests passed: {result.tests_passed}")
-            if result.coverage_error:
-                print(f"coverage error: {_safe_text(result.coverage_error)}")
-        return EXIT_OK if result.complete and result.tests_passed else EXIT_DIAGNOSTICS
+            print(
+                f"coverage: {pipeline_result.coverage.percent if pipeline_result.coverage else None}%"
+            )
+            print(f"tests passed: {pipeline_result.tests_passed}")
+            if pipeline_result.coverage_error:
+                print(f"coverage error: {_safe_text(pipeline_result.coverage_error)}")
+        return (
+            EXIT_OK
+            if pipeline_result.complete and pipeline_result.tests_passed
+            else EXIT_DIAGNOSTICS
+        )
     if args.command == "metrics" and args.threshold < 1:
         parser.error("--threshold must be positive")
     try:
@@ -229,7 +395,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             cache = AnalysisCache(directory)
         if args.command == "metrics":
-            report = analyze_repository_control_flow(
+            control_flow_report = analyze_repository_control_flow(
                 Path(args.path),
                 threshold=args.threshold,
                 options=config.discovery_options(),
@@ -252,10 +418,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return EXIT_INVALID_PATH
     if args.command == "metrics":
-        print(json.dumps(report.to_dict(), indent=2, sort_keys=True))
+        print(json.dumps(control_flow_report.to_dict(), indent=2, sort_keys=True))
         return (
             EXIT_DIAGNOSTICS
-            if report.diagnostics or any(item.diagnostics for item in report.files)
+            if control_flow_report.diagnostics
+            or any(item.diagnostics for item in control_flow_report.files)
             else EXIT_OK
         )
     if args.format == "budget":
