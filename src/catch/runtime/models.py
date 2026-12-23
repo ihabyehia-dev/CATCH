@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
