@@ -17,7 +17,7 @@ A local-first, AI-powered software testing platform designed to generate meaning
 
 </div>
 
-> **Project status — early alpha:** CATCH currently provides deterministic, non-executing Python source analysis: repository discovery, bounded AST parsing, typed result models, module indexing, conservative local import resolution, dependency graphs, circular dependency groups, and versioned SHA-256 report envelopes. The CLI supports repository summaries in text, JSON, envelope and opt-in budget-report formats, project configuration with ignore patterns, plus a separate `catch metrics PATH --threshold 10` command. Dependency analysis is currently a Python API, not a CLI subcommand. **CATCH does not yet execute tests, generate AI tests, measure coverage, or provide a dashboard.** No package has been published.
+> **Project status — early alpha:** CATCH provides Python repository analysis, dependency graphs, metrics, bounded local and Docker execution backends, and conservative change-impact selection. Phase 4 includes an **opt-in restricted literal-only pytest audit**. Ordinary pytest projects are not assumed safe to prune: unsupported cases fall back to full execution. CATCH is not yet a general-purpose AI test generator or universally safe pytest optimizer. No PyPI release is claimed.
 
 ## What works today
 
@@ -32,7 +32,11 @@ A local-first, AI-powered software testing platform designed to generate meaning
 | Project configuration and ignore patterns | `[tool.catch]` / `catch.toml` / `--config` | Implemented |
 | Opt-in repository-wide analysis budgets | `catch analyze PATH --format budget` | Implemented (best effort) |
 | Persistent syntax cache | `catch.lens.cache.AnalysisCache` | Opt-in via `--cache-dir` for analyze and metrics |
-| Sandboxed test execution, AI generation, coverage, mutation testing | — | Planned |
+| Bounded trusted-local execution | `catch select-run` / runtime API | Implemented; explicit trust required |
+| Docker execution backend | Runtime API | Implemented; Docker engine and platform support required |
+| Conservative impact analysis | `catch select-run` | Implemented; full-suite fallback when exclusion is unsafe |
+| Audited literal-only pytest selection | `catch select-run --literal-audit --backend local --trust-local` | Experimental, opt-in, restricted subset |
+| AI generation and mutation testing | — | Planned |
 
 The envelope digest identifies the canonical **analysis report**, not the raw repository tree. It is not a cryptographic signature or evidence that all files were successfully analyzed. Import resolution is intentionally conservative: possible dependencies are kept separate from confirmed edges, and static cycles are not proof of runtime import failures.
 
@@ -126,7 +130,7 @@ Performance claims will be supported by reproducible benchmarks that record hard
 | Reliability | Repeated runs, timeout handling and recovery |
 | Native acceleration | Python reference versus Rust implementation on equivalent workloads |
 
-No performance results are available yet.
+Phase 4 has preliminary synthetic restricted-subset benchmarks (12, 48 and 120 tests, three trials each). They are not representative real-project speedup evidence. See [Phase 4 benchmark results](docs/phase-4-benchmark-results.json) and [release decision](docs/phase-4-release-decision.md).
 
 ## Design principles
 
@@ -144,7 +148,8 @@ No performance results are available yet.
   - [x] Repository aggregation and text/JSON analysis CLI.
   - [x] Static module indexing, import resolution, dependency graph and cyclic SCC detection.
   - [x] Versioned, content-addressed analysis envelopes.
-  - [ ] Sandboxed baseline execution.
+  - [x] Bounded trusted-local and Docker execution backends (with documented platform limits).
+  - [x] Phase 4 restricted, opt-in selection and conservative full-suite fallback.
 - [ ] **Testing intelligence:** Integrate local inference, targeted test generation and validation.
 - [ ] **Verification:** Add coverage, mutation testing, property-based testing and failure analysis.
 - [ ] **Performance:** Profile real workloads, implement caching and parallel execution, evaluate Rust acceleration.
@@ -165,6 +170,20 @@ print(result.circular.cycles)
 ```
 
 The graph distinguishes confirmed and possible edges. See [the dependency analysis contract](docs/lens-dependencies.md).
+
+## Phase 4: conservative test selection
+
+The standard `select-run` workflow performs change-impact analysis but **does not exclude tests unless its evidence contract can justify doing so**. Uncertain cases use the full suite. An explicitly opted-in `--literal-audit` mode supports a narrowly defined, auditable subset of literal-only pytest tests and runs via the Phase 3 trusted-local backend. It is **not** a general pytest optimization mode.
+
+For a trusted repository and a suitable Git baseline, inspect the available options:
+
+```bash
+catch select-run --help
+```
+
+Local test execution requires explicit `--trust-local`; do not use it for untrusted repository code. Docker requires a compatible engine and is not silently replaced with local execution. Unsupported test suites, dynamic dependencies, plugins and fixtures must not be represented as safely excluded.
+
+See [Phase 4 limitations](docs/phase-4-final-audit.md), [release decision](docs/phase-4-release-decision.md), and [benchmark measurements](docs/phase-4-benchmark-results.json). The Windows candidate passed 358 tests with 16 platform/environment skips; Ruff and Mypy passed. These results do not certify Linux/Docker behavior or production readiness.
 
 ## Getting started
 
@@ -196,8 +215,7 @@ Development checks: `python -m ruff check .`, `python -m ruff format --check .`,
 - [Development and verification commands](docs/development.md)
 - [Limitations and next steps](docs/limitations.md)
 
-The current static analyzer is not an automated testing engine yet. No live
-AI evaluation, sandboxed test execution or performance benchmark is claimed.
+Phase 4 is an **experimental, restricted** selection feature. It does not establish safe test exclusion for arbitrary pytest suites. Docker/Linux-specific behavior requires verification in an appropriate environment; AI generation and mutation testing remain future work.
 
 ## Contributing
 
