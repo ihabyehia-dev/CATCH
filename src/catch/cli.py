@@ -146,6 +146,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     evidence_build.add_argument("--trust-local", action="store_true")
     evidence_build.add_argument("--format", choices=("json", "text"), default="json")
+    forge = subparsers.add_parser(
+        "forge",
+        help="generate deterministic candidate pytest files (preview by default)",
+    )
+    forge.add_argument("path", metavar="PATH")
+    forge.add_argument(
+        "--module",
+        action="append",
+        default=[],
+        help="repository-relative Python module (repeatable; default: all source modules)",
+    )
+    forge.add_argument(
+        "--write",
+        action="store_true",
+        help="write generated files under tests/generated/",
+    )
+    forge.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="replace an existing generated file atomically",
+    )
+    forge.add_argument(
+        "--validate",
+        action="store_true",
+        help="run written generated tests through Runtime",
+    )
+    forge.add_argument("--backend", choices=("docker", "local"), default="docker")
+    forge.add_argument("--trust-local", action="store_true")
+    forge.add_argument("--python", default="python")
+    forge.add_argument("--format", choices=("text", "json"), default="text")
+
     return parser
 
 
@@ -188,6 +219,116 @@ def render_json(analysis: RepositoryAnalysis) -> str:
     return json.dumps(analysis.to_dict(), indent=2, sort_keys=True, ensure_ascii=True)
 
 
+def _handle_forge(args: argparse.Namespace) -> int:
+    from catch.forge import (
+        ForgeError,
+        destination_status,
+        generate_module,
+        source_modules,
+        validate_generated,
+        write_generated,
+    )
+    from catch.lens.discovery import validate_root
+    from catch.runtime.backends.docker import DockerBackend
+    from catch.runtime.backends.local import LocalBackend
+
+    if args.validate and not args.write:
+        print("catch: error: --validate requires --write", file=sys.stderr)
+        return EXIT_USAGE
+    if args.validate and args.backend == "local" and not args.trust_local:
+        print("catch: error: local execution requires --trust-local", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        root = validate_root(Path(args.path))
+    except InvalidRepositoryError as exc:
+        print(
+            f"catch: error: {exc.message}: {_safe_text(str(exc.path))}",
+            file=sys.stderr,
+        )
+        return EXIT_INVALID_PATH
+    try:
+        modules = tuple(args.module) if args.module else source_modules(root)
+        generated = []
+        written: list[str] = []
+        for module in modules:
+            item = generate_module(root, module)
+            if args.write:
+                status = destination_status(root, item.destination)
+                if status == "collision" and not args.overwrite:
+                    raise ForgeError(
+                        f"generated destination already exists: {item.destination}"
+                    )
+                if status == "blocked":
+                    raise ForgeError("generated destination is unsafe or blocked")
+                outcome = write_generated(root, item, overwrite=bool(args.overwrite))
+                written.append(outcome.path)
+            generated.append(item)
+        validation = None
+        if args.validate and written:
+            backend = (
+                DockerBackend(image="catch-pytest:3.12")
+                if args.backend == "docker"
+                else LocalBackend()
+            )
+            validation = validate_generated(
+                backend,
+                root,
+                tuple(written),
+                trusted_local=bool(args.trust_local),
+                python_executable=args.python,
+            )
+    except (ForgeError, ValueError, OSError) as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_DIAGNOSTICS
+    payload = {
+        "schema_version": 1,
+        "root": ".",
+        "modules": [item.to_dict() for item in generated],
+        "written": written,
+        "validation": validation,
+    }
+    if args.format == "json":
+        print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        if not generated:
+            print("CATCH Forge: no source modules found")
+        for item in generated:
+            print(
+                f"CATCH Forge {item.module_path}: {len(item.candidates)} candidate(s), "
+                f"{len(item.unsupported)} unsupported function(s), "
+                f"destination {item.destination}"
+            )
+            for candidate in item.candidates:
+                print(
+                    f"  [{candidate.kind.value}] {candidate.test_name} "
+                    f"(line {candidate.line}, review={candidate.requires_review})"
+                )
+            for rejected in item.unsupported:
+                print(
+                    f"  [unsupported] {rejected.function_name} "
+                    f"(line {rejected.line}): {_safe_text(rejected.reason)}"
+                )
+            if not args.write:
+                print(item.source_code)
+        for path in written:
+            print(f"wrote: {path}")
+        if isinstance(validation, dict):
+            counts = validation.get("counts", {})
+            print(
+                f"validation: complete={validation.get('report_complete')} "
+                f"counts={json.dumps(counts, sort_keys=True)}"
+            )
+    if isinstance(validation, dict):
+        counts = validation.get("counts", {})
+        bad = (
+            not validation.get("report_complete")
+            or counts.get("failed", 0) > 0
+            or counts.get("error", 0) > 0
+        )
+        return EXIT_DIAGNOSTICS if bad else EXIT_OK
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
@@ -220,6 +361,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_USAGE
         print(json.dumps(asdict(pytest_decision), indent=2, sort_keys=True))
         return EXIT_OK if pytest_decision.returncode == 0 else EXIT_DIAGNOSTICS
+    new_handlers = {
+        "forge": _handle_forge,
+    }
+    if args.command in new_handlers:
+        return new_handlers[args.command](args)
     if args.command == "pure-select-run":
         from dataclasses import asdict
 
