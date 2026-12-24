@@ -113,13 +113,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     selected_run.add_argument("--trust-local", action="store_true")
     selected_run.add_argument(
-        "--literal-audit", action="store_true",
+        "--literal-audit",
+        action="store_true",
         help="opt-in restricted literal-only real pytest execution (local only)",
     )
     selected_run.add_argument("--timeout", type=float, default=60.0)
     selected_run.add_argument("--format", choices=("json", "text"), default="json")
     pure = subparsers.add_parser(
-        "pure-select-run", help="evaluate only audited literal-only test pairs (not pytest)"
+        "pure-select-run",
+        help="evaluate only audited literal-only test pairs (not pytest)",
     )
     pure.add_argument("path", metavar="PATH")
     pure.add_argument("--base")
@@ -130,7 +132,9 @@ def build_parser() -> argparse.ArgumentParser:
     pure_pytest.add_argument("path", metavar="PATH")
     pure_pytest.add_argument("--base")
     pure_pytest.add_argument("--full", action="store_true")
-    pure_pytest.add_argument("--trust-local", action="store_true", help="authorize local pytest execution")
+    pure_pytest.add_argument(
+        "--trust-local", action="store_true", help="authorize local pytest execution"
+    )
     pure_pytest.add_argument("--timeout", type=float, default=60.0)
     evidence_build = subparsers.add_parser(
         "select-record", help="record passing full-suite per-test coverage evidence"
@@ -206,7 +210,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_USAGE
         try:
             pytest_decision = run_pure_pytest(
-                Path(args.path), base=args.base, optimized=not args.full,
+                Path(args.path),
+                base=args.base,
+                optimized=not args.full,
                 timeout=args.timeout,
             )
         except (InvalidRepositoryError, ValueError, OSError) as exc:
@@ -227,7 +233,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
             return EXIT_USAGE
         print(json.dumps(asdict(pure_decision), indent=2, sort_keys=True))
-        return EXIT_DIAGNOSTICS if pure_decision.status == "fallback" or pure_decision.failed else EXIT_OK
+        return (
+            EXIT_DIAGNOSTICS
+            if pure_decision.status == "fallback" or pure_decision.failed
+            else EXIT_OK
+        )
     if args.command == "select-record":
         from catch.pipeline import run_pipeline
         from catch.runtime.backends.docker import DockerBackend
@@ -297,12 +307,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         from catch.selection.pytest_pure import run_pure_pytest
 
         if args.backend != "local" or not args.trust_local:
-            print("catch: error: literal audit requires --backend local --trust-local", file=sys.stderr)
+            print(
+                "catch: error: literal audit requires --backend local --trust-local",
+                file=sys.stderr,
+            )
             return EXIT_USAGE
         try:
             audit = run_pure_pytest(
-                Path(args.path), base=args.base,
-                optimized=args.mode != "full", timeout=args.timeout,
+                Path(args.path),
+                base=args.base,
+                optimized=args.mode != "full",
+                timeout=args.timeout,
                 backend=LocalBackend(),
             )
         except (InvalidRepositoryError, ValueError, OSError) as exc:
@@ -310,12 +325,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_USAGE
         # Never silently treat an audit rejection as a successful run.
         # The caller must explicitly choose the standard full pipeline.
-        payload = {"schema_version": 1, "execution_mode": "literal-audit",
-                   "phase3_pipeline": True, "audit": asdict(audit)}
+        payload = {
+            "schema_version": 1,
+            "execution_mode": "literal-audit",
+            "phase3_pipeline": True,
+            "audit": asdict(audit),
+        }
         if args.format == "json":
             print(json.dumps(payload, indent=2, sort_keys=True))
         else:
-            print(f"CATCH literal audit: {audit.status}; selected={len(audit.selected)}; excluded={len(audit.excluded)}")
+            print(
+                f"CATCH literal audit: {audit.status}; selected={len(audit.selected)}; excluded={len(audit.excluded)}"
+            )
             for reason in audit.reasons:
                 print(f"reason: {_safe_text(reason)}")
         return EXIT_OK if audit.returncode == 0 else EXIT_DIAGNOSTICS

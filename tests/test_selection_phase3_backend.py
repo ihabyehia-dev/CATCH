@@ -1,4 +1,5 @@
 """Real Phase 3 local backend differential checks for audited pytest selection."""
+
 from __future__ import annotations
 
 from pathlib import Path

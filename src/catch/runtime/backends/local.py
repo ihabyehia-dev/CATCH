@@ -62,11 +62,13 @@ class LocalBackend:
         if request.isolated_pytest:
             # Only CATCH's audited literal pytest mode may request this
             # restricted environment; no inherited pytest plugins or options.
-            environment.update({
-                "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-                "PYTHONDONTWRITEBYTECODE": "1",
-                "PYTHONPATH": str(request.root / "src"),
-            })
+            environment.update(
+                {
+                    "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "PYTHONPATH": str(request.root / "src"),
+                }
+            )
 
         try:
             process = subprocess.Popen(

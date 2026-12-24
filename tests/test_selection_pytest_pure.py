@@ -1,4 +1,5 @@
 """Real pytest differential tests for the restricted pure domain."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -24,10 +25,15 @@ def test_real_pytest_differential_failure(tmp_path: Path) -> None:
 
 def test_real_pytest_differential_success(tmp_path: Path) -> None:
     root = _project(tmp_path)
-    (root / "src" / "alpha.py").write_text("def value():\n    return 'alpha'\n", newline="\n")
-    (root / "src" / "beta.py").write_text("def value():\n    return 'new'\n", newline="\n")
+    (root / "src" / "alpha.py").write_text(
+        "def value():\n    return 'alpha'\n", newline="\n"
+    )
+    (root / "src" / "beta.py").write_text(
+        "def value():\n    return 'new'\n", newline="\n"
+    )
     (root / "tests" / "test_beta.py").write_text(
-        "from beta import value\n\ndef test_beta():\n    assert value() == 'new'\n", newline="\n"
+        "from beta import value\n\ndef test_beta():\n    assert value() == 'new'\n",
+        newline="\n",
     )
     # Test changes are ineligible: this is a critical fail-closed case.
     assert run_pure_pytest(root).status == "fallback"
@@ -37,7 +43,9 @@ def test_real_pytest_differential_success(tmp_path: Path) -> None:
 def test_real_pytest_rejects_unsafe(tmp_path: Path, unsafe: str) -> None:
     root = _project(tmp_path)
     if unsafe == "conftest":
-        (root / "tests" / "conftest.py").write_text("def pytest_runtest_setup(item): pass\n")
+        (root / "tests" / "conftest.py").write_text(
+            "def pytest_runtest_setup(item): pass\n"
+        )
     elif unsafe == "pytest_ini":
         (root / "pytest.ini").write_text("[pytest]\n")
     elif unsafe == "plugin":

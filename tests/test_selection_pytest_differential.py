@@ -2,6 +2,7 @@
 
 These are integration tests: both modes spawn independent pytest processes.
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -25,12 +26,22 @@ def _project(root: Path, *, modules: int, changed: int, failing: bool) -> Path:
         )
         (root / "tests" / f"test_module{index}.py").write_text(
             f"from module{index} import value\n\ndef test_value():\n    assert value() == {index}\n",
-            encoding="utf-8", newline="\n"
+            encoding="utf-8",
+            newline="\n",
         )
     _git(root, "init")
     _git(root, "config", "core.autocrlf", "false")
     _git(root, "add", ".")
-    _git(root, "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "baseline")
+    _git(
+        root,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.org",
+        "commit",
+        "-m",
+        "baseline",
+    )
     for index in range(changed):
         value = index + 100 if failing and index == 0 else index
         (root / "src" / f"module{index}.py").write_text(
@@ -39,15 +50,30 @@ def _project(root: Path, *, modules: int, changed: int, failing: bool) -> Path:
     return root
 
 
-@pytest.mark.parametrize(("modules", "changed", "failing"), [
-    (2, 1, False), (2, 1, True), (4, 1, False), (4, 1, True),
-    (4, 2, False), (4, 2, True), (8, 1, False), (8, 1, True),
-    (8, 4, False), (8, 4, True),
-])
+@pytest.mark.parametrize(
+    ("modules", "changed", "failing"),
+    [
+        (2, 1, False),
+        (2, 1, True),
+        (4, 1, False),
+        (4, 1, True),
+        (4, 2, False),
+        (4, 2, True),
+        (8, 1, False),
+        (8, 1, True),
+        (8, 4, False),
+        (8, 4, True),
+    ],
+)
 def test_real_pytest_matches_full_when_unaffected_tests_pass(
-    tmp_path: Path, modules: int, changed: int, failing: bool,
+    tmp_path: Path,
+    modules: int,
+    changed: int,
+    failing: bool,
 ) -> None:
-    root = _project(tmp_path / "project", modules=modules, changed=changed, failing=failing)
+    root = _project(
+        tmp_path / "project", modules=modules, changed=changed, failing=failing
+    )
     optimized = run_pure_pytest(root)
     full = run_pure_pytest(root, optimized=False)
     assert optimized.status == "optimized", optimized.reasons
@@ -61,12 +87,15 @@ def test_real_pytest_matches_full_when_unaffected_tests_pass(
     assert ("1 failed" in full.stdout) == failing
 
 
-def test_existing_unrelated_failure_is_not_detected_by_prototype(tmp_path: Path) -> None:
+def test_existing_unrelated_failure_is_not_detected_by_prototype(
+    tmp_path: Path,
+) -> None:
     """Document the key blocker: selection has no proof of a green baseline."""
     root = _project(tmp_path / "project", modules=2, changed=1, failing=False)
     (root / "tests" / "test_module1.py").write_text(
         "from module1 import value\n\ndef test_value():\n    assert value() == 999\n",
-        encoding="utf-8", newline="\n",
+        encoding="utf-8",
+        newline="\n",
     )
     # A changed test file must trigger fallback; the contract catches this.
     assert run_pure_pytest(root).status == "fallback"
@@ -84,12 +113,22 @@ def test_preexisting_baseline_failure_fails_closed(tmp_path: Path) -> None:
         expected = 999 if index == 1 else index
         (root / "tests" / f"test_module{index}.py").write_text(
             f"from module{index} import value\n\ndef test_value():\n    assert value() == {expected}\n",
-            encoding="utf-8", newline="\n"
+            encoding="utf-8",
+            newline="\n",
         )
     _git(root, "init")
     _git(root, "config", "core.autocrlf", "false")
     _git(root, "add", ".")
-    _git(root, "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "baseline")
+    _git(
+        root,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.org",
+        "commit",
+        "-m",
+        "baseline",
+    )
     (root / "src" / "module0.py").write_text(
         "def value():\n    return 0\n\n", encoding="utf-8", newline="\n"
     )

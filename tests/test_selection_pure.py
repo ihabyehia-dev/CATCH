@@ -1,4 +1,5 @@
 """Differential and adversarial tests for the literal-only executor."""
+
 from __future__ import annotations
 
 import subprocess
@@ -18,17 +19,31 @@ def _project(tmp_path: Path) -> Path:
     (root / "src").mkdir(parents=True)
     (root / "tests").mkdir()
     for name in ("alpha", "beta"):
-        (root / "src" / f"{name}.py").write_text(f"def value():\n    return '{name}'\n", newline="\n")
+        (root / "src" / f"{name}.py").write_text(
+            f"def value():\n    return '{name}'\n", newline="\n"
+        )
         (root / "tests" / f"test_{name}.py").write_text(
-            f"from {name} import value\n\ndef test_{name}():\n    assert value() == '{name}'\n"
-        , newline="\n")
+            f"from {name} import value\n\ndef test_{name}():\n    assert value() == '{name}'\n",
+            newline="\n",
+        )
     _git(root, "init")
     # Pin Git line-ending semantics across Windows and POSIX.
     _git(root, "config", "core.autocrlf", "false")
     _git(root, "config", "core.safecrlf", "false")
     _git(root, "-c", "user.email=test@example.org", "-c", "user.name=Test", "add", ".")
-    _git(root, "-c", "user.email=test@example.org", "-c", "user.name=Test", "commit", "-m", "baseline")
-    (root / "src" / "alpha.py").write_text("def value():\n    return 'changed'\n", newline="\n")
+    _git(
+        root,
+        "-c",
+        "user.email=test@example.org",
+        "-c",
+        "user.name=Test",
+        "commit",
+        "-m",
+        "baseline",
+    )
+    (root / "src" / "alpha.py").write_text(
+        "def value():\n    return 'changed'\n", newline="\n"
+    )
     return root
 
 
@@ -45,9 +60,19 @@ def test_optimized_excludes_independent_and_matches_full(tmp_path: Path) -> None
     assert set(optimized.passed).issubset(full.passed)
 
 
-@pytest.mark.parametrize("change", [
-    "fixture", "config", "dynamic", "global", "monkeypatch", "test_change", "new_source", "symlink"
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "fixture",
+        "config",
+        "dynamic",
+        "global",
+        "monkeypatch",
+        "test_change",
+        "new_source",
+        "symlink",
+    ],
+)
 def test_unsafe_changes_fail_closed(tmp_path: Path, change: str) -> None:
     root = _project(tmp_path)
     if change == "fixture":
@@ -55,15 +80,24 @@ def test_unsafe_changes_fail_closed(tmp_path: Path, change: str) -> None:
     elif change == "config":
         (root / "pytest.ini").write_text("[pytest]\n", newline="\n")
     elif change == "dynamic":
-        (root / "src" / "alpha.py").write_text("def value():\n    return __import__('os')\n", newline="\n")
+        (root / "src" / "alpha.py").write_text(
+            "def value():\n    return __import__('os')\n", newline="\n"
+        )
     elif change == "global":
-        (root / "src" / "alpha.py").write_text("state = []\ndef value():\n    return state\n", newline="\n")
+        (root / "src" / "alpha.py").write_text(
+            "state = []\ndef value():\n    return state\n", newline="\n"
+        )
     elif change == "monkeypatch":
         (root / "tests" / "test_alpha.py").write_text("import pytest\n", newline="\n")
     elif change == "test_change":
-        (root / "tests" / "test_alpha.py").write_text("from alpha import value\n\ndef test_alpha():\n    assert value() == 'wrong'\n", newline="\n")
+        (root / "tests" / "test_alpha.py").write_text(
+            "from alpha import value\n\ndef test_alpha():\n    assert value() == 'wrong'\n",
+            newline="\n",
+        )
     elif change == "new_source":
-        (root / "src" / "extra.py").write_text("def extra():\n    return 1\n", newline="\n")
+        (root / "src" / "extra.py").write_text(
+            "def extra():\n    return 1\n", newline="\n"
+        )
     else:
         try:
             (root / "tests" / "link.py").symlink_to(root / "src" / "alpha.py")
@@ -74,5 +108,7 @@ def test_unsafe_changes_fail_closed(tmp_path: Path, change: str) -> None:
 
 def test_unchanged_sources_are_not_optimized(tmp_path: Path) -> None:
     root = _project(tmp_path)
-    (root / "src" / "alpha.py").write_text("def value():\n    return 'alpha'\n", newline="\n")
+    (root / "src" / "alpha.py").write_text(
+        "def value():\n    return 'alpha'\n", newline="\n"
+    )
     assert run_pure_selection(root).status == "fallback"

@@ -3,6 +3,7 @@
 Not a general pytest optimization or a security sandbox. Unknown inputs fail
 closed; pytest runs in a fresh interpreter with third-party plugin autoload off.
 """
+
 from __future__ import annotations
 
 import os
@@ -30,8 +31,12 @@ class PytestPureResult:
 
 
 def run_pure_pytest(
-    root: Path, *, base: str | None = None, optimized: bool = True,
-    timeout: float = 60.0, python: str | None = None,
+    root: Path,
+    *,
+    base: str | None = None,
+    optimized: bool = True,
+    timeout: float = 60.0,
+    python: str | None = None,
     backend: ExecutionBackend | None = None,
 ) -> PytestPureResult:
     """Run *real pytest* only when every file satisfies the pure-test audit.
@@ -51,11 +56,18 @@ def run_pure_pytest(
         # general guarantee about pytest fixtures, plugins, or side effects.
         full_decision = run_pure_selection(root, base=base, optimized=False)
         if full_decision.status != "full":
-            return PytestPureResult("fallback", (), (), None, "", "", full_decision.reasons)
+            return PytestPureResult(
+                "fallback", (), (), None, "", "", full_decision.reasons
+            )
         excluded_failures = set(full_decision.failed).intersection(decision.excluded)
         if excluded_failures:
             return PytestPureResult(
-                "fallback", (), (), None, "", "",
+                "fallback",
+                (),
+                (),
+                None,
+                "",
+                "",
                 ("Excluded tests fail the audited literal contract",),
             )
     if not (0 < timeout <= 600):
@@ -70,48 +82,93 @@ def run_pure_pytest(
     env.pop("PYTEST_PLUGINS", None)
     env.pop("PYTHONSTARTUP", None)
     command = [
-        python or sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-        "--noconftest", "--confcutdir", str(root), "-o", "addopts=",
-        "-o", "pythonpath=", *decision.selected,
+        python or sys.executable,
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--noconftest",
+        "--confcutdir",
+        str(root),
+        "-o",
+        "addopts=",
+        "-o",
+        "pythonpath=",
+        *decision.selected,
     ]
     if backend is not None:
         # The audited command is executed by the Phase 3 runtime, inheriting
         # its process-tree termination, output budgets and explicit trust gate.
-        execution = backend.execute(ExecutionRequest(
-            root=root, argv=tuple(command),
-            budget=ExecutionBudget(timeout_seconds=timeout),
-            trusted_local=True, isolated_pytest=True,
-        ))
+        execution = backend.execute(
+            ExecutionRequest(
+                root=root,
+                argv=tuple(command),
+                budget=ExecutionBudget(timeout_seconds=timeout),
+                trusted_local=True,
+                isolated_pytest=True,
+            )
+        )
         if (
             execution.outcome not in (ExecutionOutcome.SUCCESS, ExecutionOutcome.FAILED)
             or execution.output_truncated
             or execution.exit_code not in (0, 1)
         ):
             return PytestPureResult(
-                "execution_error", decision.selected, decision.excluded,
-                None, execution.stdout, execution.stderr,
+                "execution_error",
+                decision.selected,
+                decision.excluded,
+                None,
+                execution.stdout,
+                execution.stderr,
                 (f"{execution.outcome.value}: pytest exit code {execution.exit_code}",),
             )
         return PytestPureResult(
-            "optimized" if optimized else "full", decision.selected,
-            decision.excluded, execution.exit_code,
-            execution.stdout, execution.stderr, (),
+            "optimized" if optimized else "full",
+            decision.selected,
+            decision.excluded,
+            execution.exit_code,
+            execution.stdout,
+            execution.stderr,
+            (),
         )
     try:
         completed = subprocess.run(
-            command, cwd=root, env=env, capture_output=True, text=True,
-            errors="replace", timeout=timeout, check=False,
+            command,
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=timeout,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return PytestPureResult("execution_error", decision.selected, decision.excluded,
-                                None, "", "", (type(exc).__name__,))
+        return PytestPureResult(
+            "execution_error",
+            decision.selected,
+            decision.excluded,
+            None,
+            "",
+            "",
+            (type(exc).__name__,),
+        )
     if completed.returncode not in (0, 1):
         return PytestPureResult(
-            "execution_error", decision.selected, decision.excluded, None,
-            completed.stdout[-16000:], completed.stderr[-16000:],
+            "execution_error",
+            decision.selected,
+            decision.excluded,
+            None,
+            completed.stdout[-16000:],
+            completed.stderr[-16000:],
             (f"pytest exit code {completed.returncode}",),
         )
     return PytestPureResult(
-        "optimized" if optimized else "full", decision.selected, decision.excluded,
-        completed.returncode, completed.stdout[-16000:], completed.stderr[-16000:], (),
+        "optimized" if optimized else "full",
+        decision.selected,
+        decision.excluded,
+        completed.returncode,
+        completed.stdout[-16000:],
+        completed.stderr[-16000:],
+        (),
     )
