@@ -177,6 +177,20 @@ def build_parser() -> argparse.ArgumentParser:
     forge.add_argument("--python", default="python")
     forge.add_argument("--format", choices=("text", "json"), default="text")
 
+    sentinel = subparsers.add_parser(
+        "sentinel", help="run tests and produce structured failure diagnostics"
+    )
+    sentinel.add_argument("path", metavar="PATH")
+    sentinel.add_argument("--backend", choices=("docker", "local"), default="docker")
+    sentinel.add_argument("--trust-local", action="store_true")
+    sentinel.add_argument("--python", default="python")
+    sentinel.add_argument("--pytest-arg", action="append", default=[])
+    sentinel.add_argument("--format", choices=("text", "json"), default="text")
+    sentinel.add_argument("--save", type=Path, help="atomically save JSON diagnostics")
+    sentinel.add_argument(
+        "--compare", type=Path, help="compare against a previous JSON report"
+    )
+
     return parser
 
 
@@ -329,6 +343,68 @@ def _handle_forge(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _handle_sentinel(args: argparse.Namespace) -> int:
+    from catch.lens.discovery import validate_root
+    from catch.sentinel import (
+        compare_reports,
+        ingest_pytest_result,
+        load_report,
+        render_text,
+        write_report,
+    )
+    from catch.testing.pytest_adapter import run_pytest
+
+    if args.backend == "local" and not args.trust_local:
+        print("catch: error: local execution requires --trust-local", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        root = validate_root(Path(args.path))
+        from catch.runtime.backends.docker import DockerBackend
+        from catch.runtime.backends.local import LocalBackend
+
+        backend = (
+            DockerBackend(image="catch-pytest:3.12")
+            if args.backend == "docker"
+            else LocalBackend()
+        )
+        result = run_pytest(
+            backend,
+            root,
+            args=tuple(args.pytest_arg),
+            trusted_local=bool(args.trust_local),
+            python_executable=args.python,
+        )
+        report = ingest_pytest_result(result)
+        payload = report.to_dict()
+        if args.compare is not None:
+            previous = load_report(args.compare)
+            payload["comparison"] = compare_reports(previous, report)
+        if args.save is not None:
+            write_report(args.save, payload)
+    except InvalidRepositoryError as exc:
+        print(
+            f"catch: error: {exc.message}: {_safe_text(str(exc.path))}",
+            file=sys.stderr,
+        )
+        return EXIT_INVALID_PATH
+    except (ValueError, OSError) as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.format == "json":
+        print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(render_text(report))
+        comparison = payload.get("comparison")
+        if isinstance(comparison, dict):
+            print(
+                "comparison: "
+                f"new={len(comparison['new'])} resolved={len(comparison['resolved'])} "
+                f"persisting={len(comparison['persisting'])}"
+            )
+    bad = report.has_failures or not report.report_complete
+    return EXIT_DIAGNOSTICS if bad else EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
@@ -363,6 +439,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_OK if pytest_decision.returncode == 0 else EXIT_DIAGNOSTICS
     new_handlers = {
         "forge": _handle_forge,
+        "sentinel": _handle_sentinel,
     }
     if args.command in new_handlers:
         return new_handlers[args.command](args)
