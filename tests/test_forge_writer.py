@@ -170,9 +170,11 @@ def test_rejects_collision_created_during_write(tmp_path: Path):
         destination.write_text("another process\n", encoding="utf-8")
         return original_link(source, destination)
 
-    with patch.object(writer.os, "link", side_effect=competing_write):
-        with pytest.raises(ForgeError):
-            write_generated(tmp_path, generated)
+    with (
+        patch.object(writer.os, "link", side_effect=competing_write),
+        pytest.raises(ForgeError),
+    ):
+        write_generated(tmp_path, generated)
 
     target = tmp_path / generated.destination
     assert target.read_text(encoding="utf-8") == "another process\n"
