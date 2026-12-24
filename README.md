@@ -1,4 +1,4 @@
-# CATCH
+﻿# CATCH
 
 **Code, Analysis, Testing, Coverage & Handling**
 
@@ -13,9 +13,9 @@ CATCH is a local-first software testing and analysis platform for Python project
 
 The long-term goal is an evidence-driven, AI-assisted testing workflow that identifies weak assertions, untested paths and meaningful defects without requiring a paid AI service.
 
-> **Development status:** Early alpha. Phases 1–3 are merged into `main`, including the end-to-end analysis, pytest and coverage pipeline. Phase 4 (intelligent test selection) is under active development on a separate branch. AI-powered test generation, mutation testing and a dashboard are not yet implemented.
+> **Development status:** Early alpha. Phases 1ΓÇô3 are merged into `main`, including the end-to-end analysis, pytest and coverage pipeline. Phase 4 (intelligent test selection) is under active development on a separate branch. AI-powered test generation, mutation testing and a dashboard are not yet implemented.
 
-[Capabilities](#current-capabilities) · [Quick start](#quick-start) · [Architecture](#architecture) · [Security](#security-model) · [Roadmap](#development-roadmap) · [Validation](#engineering-and-validation)
+[Capabilities](#current-capabilities) ┬╖ [Quick start](#quick-start) ┬╖ [Architecture](#architecture) ┬╖ [Security](#security-model) ┬╖ [Roadmap](#development-roadmap) ┬╖ [Validation](#engineering-and-validation)
 
 ## Current capabilities
 
@@ -23,14 +23,14 @@ The following features are available on `main`.
 
 | Component | Implemented capabilities |
 | --- | --- |
-| **Lens — source intelligence** | Deterministic Python file discovery, bounded AST parsing, typed results and repository-level analysis |
+| **Lens ΓÇö source intelligence** | Deterministic Python file discovery, bounded AST parsing, typed results and repository-level analysis |
 | **Dependency analysis** | Module indexing, conservative local import resolution, dependency graphs and circular dependency groups |
 | **Control-flow metrics** | Static branch, exception and complexity metrics |
 | **Configuration and caching** | Validated TOML configuration, ignore patterns, opt-in resource budgets and persistent syntax caching |
 | **Reporting** | Text and versioned JSON reports, analysis report envelopes with SHA-256 digests |
-| **Runtime — execution** | Typed execution contracts, trusted local and restricted Docker backends, bounded disposable workspace infrastructure |
+| **Runtime ΓÇö execution** | Typed execution contracts, trusted local and restricted Docker backends, bounded disposable workspace infrastructure |
 | **Pytest integration** | Structured test execution and per-test results |
-| **Scope — coverage** | Baseline Python line coverage, with executable, covered and missing lines per file |
+| **Scope ΓÇö coverage** | Baseline Python line coverage, with executable, covered and missing lines per file |
 | **End-to-end pipeline** | One workflow combining Lens analysis, a single instrumented pytest run and coverage results into a versioned JSON report |
 
 Static analysis does not import or run target Python code. Runtime execution is a separate, explicit stage. Dependency analysis is available through the Python API; it is not a dedicated CLI subcommand.
@@ -45,7 +45,7 @@ Static analysis does not import or run target Python code. Runtime execution is 
 
 CATCH is currently distributed as source. The Python distribution is named `catch-testing`, while its import package and CLI are named `catch`. There is no published PyPI release yet.
 
-### Installation — Windows PowerShell
+### Installation ΓÇö Windows PowerShell
 
 ```powershell
 git clone https://github.com/ihabyehia-dev/CATCH.git
@@ -56,7 +56,7 @@ python -m venv .venv
 .\.venv\Scripts\catch.exe --help
 ```
 
-### Installation — Linux/macOS
+### Installation ΓÇö Linux/macOS
 
 ```bash
 git clone https://github.com/ihabyehia-dev/CATCH.git
@@ -182,14 +182,14 @@ For details, consult the [security documentation](docs/security.md), [resource b
 
 | Milestone | Status | Scope |
 | --- | --- | --- |
-| Phase 1 — Foundation | Merged | Python package, CLI, discovery, AST facts and typed analysis |
-| Phase 2 — Source intelligence | Merged | Dependency analysis, report envelopes, control-flow metrics, resource controls and caching |
-| Phase 3A — Runtime contracts | Merged | Typed and versioned execution contracts |
-| Phase 3B — Execution and isolation | Merged | Local/Docker backends, snapshot preparation and security hardening |
-| Phase 3C — Pytest integration | Merged | Structured test execution |
-| Phase 3D — Scope coverage | Merged | Baseline Python line coverage |
-| Phase 3E — Pipeline integration | Merged | Unified analysis, pytest and coverage workflow |
-| Phase 4 — Intelligent test selection | In development | Test selection work on the dedicated feature branch; not yet available on main |
+| Phase 1 ΓÇö Foundation | Merged | Python package, CLI, discovery, AST facts and typed analysis |
+| Phase 2 ΓÇö Source intelligence | Merged | Dependency analysis, report envelopes, control-flow metrics, resource controls and caching |
+| Phase 3A ΓÇö Runtime contracts | Merged | Typed and versioned execution contracts |
+| Phase 3B ΓÇö Execution and isolation | Merged | Local/Docker backends, snapshot preparation and security hardening |
+| Phase 3C ΓÇö Pytest integration | Merged | Structured test execution |
+| Phase 3D ΓÇö Scope coverage | Merged | Baseline Python line coverage |
+| Phase 3E ΓÇö Pipeline integration | Merged | Unified analysis, pytest and coverage workflow |
+| Phase 4 ΓÇö Intelligent test selection | In development | Test selection work on the dedicated feature branch; not yet available on main |
 | AI-assisted test generation and verification | Planned | Generate and validate targeted candidate tests using local inference |
 | Mutation and advanced failure analysis | Planned | Evaluate test effectiveness and investigate surviving defects |
 | Performance and developer experience | Planned | Benchmarking, potential native acceleration, expanded reporting and dashboard |
@@ -229,14 +229,14 @@ Docker-dependent tests require the appropriate runtime and image. Refer to [GitH
 
 ```text
 CATCH/
-├── .github/workflows/   Continuous integration
-├── docker/              Execution image definitions
-├── docs/                Architecture, contracts and developer guides
-├── src/catch/           Python implementation
-├── tests/               Automated test suite
-├── tools/               Development and verification utilities
-├── pyproject.toml       Packaging and tooling configuration
-└── LICENSE              MIT license
+Γö£ΓöÇΓöÇ .github/workflows/   Continuous integration
+Γö£ΓöÇΓöÇ docker/              Execution image definitions
+Γö£ΓöÇΓöÇ docs/                Architecture, contracts and developer guides
+Γö£ΓöÇΓöÇ src/catch/           Python implementation
+Γö£ΓöÇΓöÇ tests/               Automated test suite
+Γö£ΓöÇΓöÇ tools/               Development and verification utilities
+Γö£ΓöÇΓöÇ pyproject.toml       Packaging and tooling configuration
+ΓööΓöÇΓöÇ LICENSE              MIT license
 ```
 
 ## Documentation
@@ -275,4 +275,32 @@ CATCH is open source under the [MIT License](LICENSE).
 
 Created and maintained by [Ihab Yehia](https://github.com/ihabyehia-dev).
 
-**CATCH — Intelligent testing. Measurable quality. Developer control.**
+**CATCH ΓÇö Intelligent testing. Measurable quality. Developer control.**
+---
+## Phase 4 — Intelligent Test Selection & Impact Analysis
+CATCH includes an experimental, safety-first intelligent test selection
+workflow integrated with the Phase 3 execution infrastructure.
+### Capabilities
+- Git-based change detection and dependency impact analysis.
+- Conservative selection decisions with deterministic reporting.
+- Restricted real-pytest execution using `select-run --literal-audit`.
+- Integration with the Phase 3 trusted local execution backend.
+- Execution timeouts, controlled environments, and bounded output.
+- Adversarial and differential tests for selection correctness.
+- Reproducible benchmarks for the supported restricted subset.
+### Safety guarantees and limitations
+Safe test exclusion is limited to a strictly audited literal-only subset.
+General pytest projects with dynamic imports, fixtures, plugins, or uncertain
+
+
+dependencies are not claimed to support safe optimization. Unsupported
+scenarios fall back to full execution or return explicit errors.
+Trusted local execution is not a security sandbox.
+### Validation
+The restricted Phase 4 candidate was validated on Windows:
+- 358 tests passed; 16 platform/environment-dependent tests skipped.
+- Ruff passed.
+- Mypy passed across 43 source files.
+Synthetic benchmark results are available in
+`docs/phase-4-benchmark-results.json`.
+See `docs/phase-4-release-decision.md` for the release scope and limitations.

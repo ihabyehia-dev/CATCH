@@ -43,6 +43,12 @@ args = sys.argv[2:]
 class Collector:
     def __init__(self):
         self.results = {}
+    def pytest_runtest_setup(self, item):
+        cov.switch_context("test:" + item.nodeid)
+    def pytest_runtest_call(self, item):
+        cov.switch_context("test:" + item.nodeid)
+    def pytest_runtest_teardown(self, item):
+        cov.switch_context("test:" + item.nodeid)
     def pytest_runtest_logreport(self, report):
         if report.when not in ("setup", "call", "teardown"):
             return
@@ -86,7 +92,18 @@ try:
                           "missing_lines": missing})
         except (coverage.CoverageException, OSError):
             raise
-    payload = {"schema_version": 1, "exit_code": code,
+    contexts = {}
+    data = cov.get_data()
+    for filename in sorted(data.measured_files()):
+        relative = os.path.relpath(filename, os.getcwd()).replace("\\", "/")
+        if relative == ".." or relative.startswith("../"):
+            continue
+        for line, names in data.contexts_by_lineno(filename).items():
+            for name in names:
+                if name.startswith("test:"):
+                    contexts.setdefault(name[5:], set()).add(relative)
+    mapping = {key: sorted(value) for key, value in sorted(contexts.items())}
+    payload = {"schema_version": 1, "exit_code": code, "test_files": mapping,
                "tests": list(collector.results.values()), "files": files}
     print("\n" + START)
     print(json.dumps(payload, ensure_ascii=True, separators=(",", ":")))
@@ -131,6 +148,7 @@ class CoverageResult:
     tests: tuple[dict[str, Any], ...] = ()
     report_complete: bool = False
     error: str = ""
+    test_files: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @property
     def percent(self) -> float | None:
@@ -149,12 +167,21 @@ class CoverageResult:
             "percent": self.percent,
             "files": [f.to_dict() for f in self.files],
             "tests": list(self.tests),
+            "test_files": {k: list(v) for k, v in self.test_files},
         }
 
 
 def _decode(
     stdout: str,
-) -> tuple[tuple[CoverageFile, ...], tuple[dict[str, Any], ...], int] | None:
+) -> (
+    tuple[
+        tuple[CoverageFile, ...],
+        tuple[dict[str, Any], ...],
+        int,
+        tuple[tuple[str, tuple[str, ...]], ...],
+    ]
+    | None
+):
     stdout = stdout.replace("\r\n", "\n").replace("\r", "\n")
     end = stdout.rfind("\n" + _END)
     if end < 0:
@@ -231,7 +258,30 @@ def _decode(
                 or not isinstance(test.get("message"), str)
             ):
                 return None
-        return tuple(files), tuple(tests), code
+        mapping = data.get("test_files", {})
+        if not isinstance(mapping, dict) or len(mapping) > 100_000:
+            return None
+        mapped = []
+        for node, paths in sorted(mapping.items()):
+            if (
+                not isinstance(node, str)
+                or not node
+                or not isinstance(paths, list)
+                or len(paths) > 100_000
+            ):
+                return None
+            if any(
+                not isinstance(path, str)
+                or not path
+                or path.startswith("/")
+                or ":" in path
+                or "\\" in path
+                or any(part in ("", ".", "..") for part in path.split("/"))
+                for path in paths
+            ):
+                return None
+            mapped.append((node, tuple(sorted(set(paths)))))
+        return tuple(files), tuple(tests), code, tuple(mapped)
     except (ValueError, TypeError, KeyError, OverflowError):
         return None
 
@@ -278,9 +328,9 @@ def run_coverage(
         else:
             error = "No valid structured coverage report received"
         return CoverageResult(execution, error=error)
-    files, tests, code = decoded
+    files, tests, code, test_files = decoded
     if execution.exit_code != code:
         return CoverageResult(execution, error="Coverage report exit code mismatch")
     if execution.outcome not in (ExecutionOutcome.SUCCESS, ExecutionOutcome.FAILED):
         return CoverageResult(execution, error="Execution did not complete normally")
-    return CoverageResult(execution, files, tests, True)
+    return CoverageResult(execution, files, tests, True, test_files=test_files)

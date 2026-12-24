@@ -58,14 +58,24 @@ class LocalBackend:
                 backend=self.name,
             )
 
+        environment = controlled_environment(docker=self.docker_environment)
+        if request.isolated_pytest:
+            # Only CATCH's audited literal pytest mode may request this
+            # restricted environment; no inherited pytest plugins or options.
+            environment.update(
+                {
+                    "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "PYTHONPATH": str(request.root / "src"),
+                }
+            )
+
         try:
             process = subprocess.Popen(
                 request.argv,
                 cwd=request.root,
                 shell=False,
-                env=controlled_environment(
-                    docker=self.docker_environment,
-                ),
+                env=environment,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

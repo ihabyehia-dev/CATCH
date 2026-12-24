@@ -1,0 +1,68 @@
+{
+  "environment": "synthetic literal-only suites; real pytest through Phase 3 LocalBackend",
+  "trials_per_mode": 3,
+  "includes": "audit, change detection, pytest startup and test execution",
+  "cache": "warm, alternating order; no cold-cache claim",
+  "results": [
+    {
+      "tests": 12,
+      "selected": 1,
+      "excluded": 11,
+      "full_seconds": [
+        1.199954,
+        1.2816,
+        1.129606
+      ],
+      "optimized_seconds": [
+        1.342338,
+        1.391108,
+        1.192295
+      ],
+      "median_full_seconds": 1.199954,
+      "median_optimized_seconds": 1.342338,
+      "speedup_full_over_optimized": 0.894,
+      "full_range_seconds": 0.151994,
+      "optimized_range_seconds": 0.198813
+    },
+    {
+      "tests": 48,
+      "selected": 1,
+      "excluded": 47,
+      "full_seconds": [
+        1.39496,
+        1.445472,
+        1.197918
+      ],
+      "optimized_seconds": [
+        1.108722,
+        1.267947,
+        1.057396
+      ],
+      "median_full_seconds": 1.39496,
+      "median_optimized_seconds": 1.108722,
+      "speedup_full_over_optimized": 1.258,
+      "full_range_seconds": 0.247554,
+      "optimized_range_seconds": 0.210551
+    },
+    {
+      "tests": 120,
+      "selected": 1,
+      "excluded": 119,
+      "full_seconds": [
+        1.516689,
+        1.380921,
+        1.56502
+      ],
+      "optimized_seconds": [
+        1.293473,
+        1.29226,
+        1.10705
+      ],
+      "median_full_seconds": 1.516689,
+      "median_optimized_seconds": 1.29226,
+      "speedup_full_over_optimized": 1.174,
+      "full_range_seconds": 0.184099,
+      "optimized_range_seconds": 0.186423
+    }
+  ]
+}

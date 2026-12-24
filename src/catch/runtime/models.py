@@ -52,6 +52,7 @@ class ExecutionRequest:
     argv: tuple[str, ...]
     budget: ExecutionBudget = ExecutionBudget()
     trusted_local: bool = False
+    isolated_pytest: bool = False
 
     def __post_init__(self) -> None:
         if not self.argv or not self.argv[0]:
@@ -66,6 +67,7 @@ class ExecutionRequest:
             "argv": list(self.argv),
             "budget": self.budget.to_dict(),
             "trusted_local": self.trusted_local,
+            "isolated_pytest": self.isolated_pytest,
         }
 
 
