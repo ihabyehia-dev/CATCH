@@ -18,6 +18,18 @@ from catch.lens.envelope import AnalysisEnvelope
 from catch.lens.flow_repository import analyze_repository_control_flow
 from catch.lens.models import Diagnostic
 
+
+def _read_bounded_utf8(path: str | Path, max_bytes: int) -> str:
+    from pathlib import Path
+
+    file_path = Path(path)
+    with file_path.open("rb") as stream:
+        data = stream.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"File exceeds {max_bytes} byte limit: {file_path}")
+    return data.decode("utf-8")
+
+
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_INVALID_PATH = 3
@@ -211,6 +223,31 @@ def build_parser() -> argparse.ArgumentParser:
     mutate.add_argument("--python", default="python")
     mutate.add_argument("--pytest-arg", action="append", default=[])
     mutate.add_argument("--format", choices=("text", "json"), default="text")
+
+    ai = subparsers.add_parser(
+        "ai", help="optional, unverified AI-assisted suggestions"
+    )
+    ai.add_argument(
+        "task",
+        choices=(
+            "suggest-tests",
+            "suggest-improvements",
+            "explain-failure",
+            "discover-edge-cases",
+            "summarize-source",
+            "analyze-mutation-survivors",
+            "interpret-verification",
+        ),
+    )
+    ai.add_argument("--provider", choices=("fake", "ollama"), default="ollama")
+    ai.add_argument("--model", default="llama3.2")
+    ai.add_argument("--host", default="http://127.0.0.1:11434")
+    ai.add_argument("--allow-remote", action="store_true")
+    ai.add_argument("--source-file", type=Path)
+    ai.add_argument("--context-file", type=Path)
+    ai.add_argument("--allow-source-transmission", action="store_true")
+    ai.add_argument("--timeout", type=float, default=30.0)
+    ai.add_argument("--format", choices=("text", "json"), default="text")
 
     return parser
 
@@ -492,6 +529,74 @@ def _handle_mutate(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _handle_ai(args: argparse.Namespace) -> int:
+    from catch.intelligence import (
+        AIProvider,
+        AITask,
+        FakeProvider,
+        OllamaProvider,
+        ProviderError,
+        run_ai_task,
+    )
+
+    source_tasks = {
+        "suggest-tests",
+        "suggest-improvements",
+        "discover-edge-cases",
+        "summarize-source",
+    }
+    try:
+        provider: AIProvider
+        if args.provider == "fake":
+            provider = FakeProvider()
+        else:
+            provider = OllamaProvider(
+                model=args.model,
+                host=args.host,
+                allow_remote=bool(args.allow_remote),
+            )
+        source = (
+            _read_bounded_utf8(args.source_file, 1_048_576)
+            if args.source_file is not None
+            else ""
+        )
+        context = (
+            _read_bounded_utf8(args.context_file, 8_000_000)
+            if args.context_file is not None
+            else ""
+        )
+        if args.task in source_tasks and not source:
+            raise ValueError("this AI task requires --source-file")
+        if args.task not in source_tasks and not context:
+            raise ValueError("this AI task requires --context-file with report data")
+        suggestion = run_ai_task(
+            AITask(args.task),
+            provider,
+            source=source,
+            context=context,
+            transmit_source=bool(args.allow_source_transmission),
+            timeout_seconds=args.timeout,
+        )
+    except (ProviderError, ValueError, OSError) as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_DIAGNOSTICS
+    if args.format == "json":
+        print(
+            json.dumps(
+                suggestion.to_dict(), indent=2, sort_keys=True, ensure_ascii=True
+            )
+        )
+    else:
+        print(f"CATCH Intelligence ({suggestion.task})")
+        print("status: unverified-suggestion (never executed or applied)")
+        for warning in suggestion.warnings:
+            print(f"warning: {_safe_text(warning)}")
+        print(
+            json.dumps(suggestion.content, indent=2, sort_keys=True, ensure_ascii=True)
+        )
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
@@ -528,6 +633,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "forge": _handle_forge,
         "sentinel": _handle_sentinel,
         "mutate": _handle_mutate,
+        "ai": _handle_ai,
     }
     if args.command in new_handlers:
         return new_handlers[args.command](args)
