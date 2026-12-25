@@ -36,6 +36,9 @@ EXIT_INVALID_PATH = 3
 EXIT_DIAGNOSTICS = 4
 
 
+EXIT_INFRASTRUCTURE = 5
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="catch",
@@ -296,6 +299,12 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--report", type=Path, help="write JSON verification report")
     verify.add_argument("--html", type=Path, help="write standalone HTML report")
 
+    report = subparsers.add_parser(
+        "report", help="render a saved JSON verification report"
+    )
+    report.add_argument("input", type=Path, metavar="JSON_REPORT")
+    report.add_argument("--format", choices=("text", "html", "json"), default="text")
+    report.add_argument("--output", type=Path)
     return parser
 
 
@@ -735,8 +744,36 @@ def _handle_verify(args: argparse.Namespace) -> int:
     if report.overall is OverallStatus.PASSED:
         return EXIT_OK
     if report.overall is OverallStatus.INFRASTRUCTURE_ERROR:
-        return EXIT_DIAGNOSTICS
+        return EXIT_INFRASTRUCTURE
     return EXIT_DIAGNOSTICS
+
+
+def _handle_report(args: argparse.Namespace) -> int:
+    from catch.report import (
+        html_report,
+        read_report_file,
+        terminal_report,
+        write_text_file,
+    )
+
+    try:
+        data = read_report_file(args.input)
+        if args.format == "html":
+            rendered = html_report(data)
+        elif args.format == "json":
+            rendered = (
+                json.dumps(data, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
+            )
+        else:
+            rendered = terminal_report(data) + "\n"
+        if args.output is not None:
+            write_text_file(args.output, rendered)
+        else:
+            print(rendered, end="")
+    except (ValueError, OSError) as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_USAGE
+    return EXIT_OK
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -777,6 +814,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "mutate": _handle_mutate,
         "ai": _handle_ai,
         "verify": _handle_verify,
+        "report": _handle_report,
     }
     if args.command in new_handlers:
         return new_handlers[args.command](args)
