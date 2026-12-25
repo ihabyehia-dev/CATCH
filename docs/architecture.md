@@ -1,6 +1,6 @@
 # Architecture
 
-CATCH is a Python-first, local-first analysis and testing platform. Phases 1–3 are merged into `main`: Lens source intelligence, Runtime execution, structured pytest integration, Scope baseline line coverage and a unified pipeline. Phase 4 intelligent test selection is under development, not merged.
+CATCH is a Python-first, local-first analysis and testing platform. Phases 1–3 and the Phase 5–11 feature modules are implemented: Lens source intelligence, Runtime execution, structured pytest integration, Scope baseline line coverage, conservative Phase 4 selection, Forge, Sentinel, Mutator, Intelligence, Verify and reporting. Phase 4 optimized selection remains deliberately limited and fail-closed.
 
 ## Component flow
 
@@ -89,15 +89,71 @@ Runtime separates execution requests, budgets and results from backend implement
 
 Coverage is not a measure of test correctness. A test failure can coexist with a complete coverage report. Project dependencies must exist before execution; no automatic install occurs. See [pytest integration](pytest-integration.md), [Docker setup](pytest-docker.md), [Scope](scope.md), [end-to-end pipeline](end-to-end.md) and [security](security.md).
 
-## Planned and in-development modules
+## Phase 5-11 module architecture
 
-| Component | Status | Responsibility |
-| --- | --- | --- |
-| Intelligent test selection | Phase 4, in development | Select relevant existing tests |
-| Forge | Planned | Generate candidate tests |
-| Mutator | Planned | Controlled mutations and detection |
-| Sentinel | Planned | Failure and boundary investigation |
-| Verify | Planned | Validate tests and reproducibility |
-| Intelligence | Planned | Evidence-backed explanations |
+### Forge (`catch.forge`)
 
-Additional language adapters, local inference, potential Rust acceleration, a web API and dashboard are future directions, not implemented capabilities. Scope currently provides line coverage only; branch coverage remains future work. Development decisions are recorded in [decisions.md](decisions.md).
+`generate_module(root, module)` reads a bounded source file, parses it without
+importing it, and classifies candidates as `contract` (docstring examples),
+`type-derived` (annotation-guided inputs + restricted pure-body interpreter) or
+`characterization` (defaults/comparison boundaries + current implementation).
+It rejects unsafe paths, reports unsupported functions explicitly, and outputs
+a deterministic module text whose target is loaded via
+`importlib.util.spec_from_file_location`. `write_generated` and
+`validate_generated` keep writes under `tests/generated/`, atomic, collision
+aware and optionally validated through the existing Runtime/pytest adapter.
+
+### Sentinel (`catch.sentinel`)
+
+`build_diagnostic_report` converts observed execution facts and per-test
+messages into bounded `DiagnosticItem`, `DiagnosticGroup` and bounded traceback
+frames. Categories are assertion, runtime, import, collection, timeout, process
+crash, infrastructure and incomplete report. `observed` facts and `inferred`
+explanations are separate fields. Reports are versioned, safely saved/loaded,
+text-rendered and compared by group key.
+
+### Mutator (`catch.mutator`)
+
+`collect_mutants` walks executable bodies only and produces stable `MutantSpec`
+records for arithmetic/comparison/boolean/conditional/constant/return-value
+operators. `run_mutation` first runs a green baseline, then evaluates bounded
+mutants inside disposable `workspace_snapshot` copies through Runtime's pytest
+adapter. It verifies syntax/AST change, classifies outcomes, computes
+`100 * killed / (killed + survived)`, and hash-checks original files before and
+after. No original source file is edited.
+
+### Intelligence (`catch.intelligence`)
+
+`AIProvider` is a small protocol. `FakeProvider` returns deterministic validated
+placeholders offline. `OllamaProvider` uses only the standard library HTTP
+client, defaults to loopback (`http://127.0.0.1:11434`), blocks redirects,
+caps responses at 1 MiB and requires explicit `allow_remote=True` for non-
+loopback hosts. `run_ai_task` constructs a delimited prompt with bounded,
+heuristically redacted data, requires explicit source transmission, parses
+strict JSON and validates it against a task-specific schema. Model output is
+always `status="unverified-suggestion"`, `verified=False`, and never executed
+or applied.
+
+### Verify (`catch.verify`)
+
+`run_verification` orchestrates enabled stages in dependency order: analysis,
+discovery, optional selection, optional generated-tests, execution, diagnostics,
+optional coverage, optional mutation and optional advisory AI. Stage results
+use `passed`, `failed`, `skipped`, `unsupported`, `inconclusive` or
+`infrastructure-error`; overall uses `passed`, `failed`, `inconclusive` or
+`infrastructure-error`. Gates cover test failures, collection errors, optional
+coverage/mutation thresholds, infrastructure errors and optional completion
+(all enabled non-AI stages conclusive). Missing evidence fails the
+corresponding gate. Selection Git/infrastructure failures are
+`infrastructure-error`; execution remains fail-closed on full suite rather than
+hiding a selection error.
+
+### Report (`catch.report`)
+
+`terminal_report` and `html_report` validate the versioned report shape first.
+HTML is a single standalone, script-free, escaped document with responsive CSS,
+dark-mode support, bounded data previews and honest unavailable-data messages.
+`write_text_file` and `read_report_file` enforce atomic writes, size limits and
+symlink/type checks; no server or database is required.
+
+Additional language adapters, Rust acceleration, a hosted web dashboard and persistent report database remain future directions. Scope provides line coverage only; branch coverage remains future work. Development decisions are recorded in [decisions.md](decisions.md).

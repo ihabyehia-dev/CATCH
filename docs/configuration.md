@@ -33,3 +33,14 @@ Persistent syntax caching is opt-in via `--cache-dir PATH` on `analyze`
 target repository. Budget reports do not support caching. The cache has no
 TOML configuration keys. TOML configuration is read locally, without
 executing target repository code. Configuration files are limited to 1 MiB.
+
+## Phase 5-11 commands
+
+No new `[tool.catch]` or `catch.toml` keys were added for Phases 5-11.
+Their options are explicit CLI/Python API parameters (for example
+`--backend`, `--trust-local`, `--max-mutants`, `--min-coverage`,
+`--min-mutation-score`, `--allow-source-transmission`). Execution commands
+(Docker default, local explicit) and AI provider settings are not loaded
+implicitly from repository configuration; pass them on the command line or
+through typed Python options. Local execution always requires explicit
+`--trust-local`/`trusted_local=True`.

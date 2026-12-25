@@ -16,3 +16,7 @@ python tools/verify_distribution.py dist
 
 Use a fresh dist directory containing exactly one CATCH wheel. This is an
 installation smoke test, not a release or a full performance benchmark.
+
+## Phase 5–11 release validation
+
+Before release, build both the wheel and source distribution, verify the wheel in a clean environment with `tools/verify_distribution.py`, and smoke-test the source distribution in a separate clean environment. Confirm that the CI Python/platform matrix passes. Offline builds may require pre-cached build dependencies. Local wheel checks are not proof that the complete CI matrix, Docker integration or release provenance has been validated.

@@ -1,6 +1,6 @@
 # Security
 
-CATCH is an early-alpha project. The static Lens path and the explicitly invoked execution path have different trust boundaries. Phase 3 introduced runtime execution and baseline pytest/coverage integration; Phase 4 remains in development.
+CATCH is an early-alpha project. The static Lens path and the explicitly invoked execution path have different trust boundaries. Phase 3 introduced runtime execution and baseline pytest/coverage integration; Phase 4 selection is conservative and the Phase 5–11 modules add candidate generation, diagnostics, mutation testing, advisory AI, verification and static reporting.
 
 ## Static analysis: implemented controls
 
@@ -48,8 +48,75 @@ See [Docker pytest integration](pytest-docker.md), [Scope](scope.md) and the [pi
 - Output truncation, timeouts and infrastructure failures can make structured results incomplete. Test outcomes and coverage are separate signals.
 - Test-generated reports are untrusted data. A SHA-256 Lens envelope identifies its canonical JSON analysis report, not the entire repository or an authenticated execution result.
 
+## Phase 5–11 security controls
+
+### Static analysis and Forge
+
+- Lens reads regular Python source files, decodes them and constructs ASTs. It
+  does not deliberately import, evaluate or execute the analyzed repository.
+  A synthetic marker-file test verifies no-execution behavior.
+- Discovery skips symlinks and reparse points; reads recheck path identity,
+  reject non-regular files, use no-follow and nonblocking open flags where
+  available, and read at most the configured byte limit plus one byte. The
+  default limit is 2 MiB. File errors use generic messages instead of embedding
+  absolute OS paths or raw source. Terminal text escapes control characters.
+  JSON escapes non-ASCII characters and preserves decoded strings.
+- Forge candidate generation parses bounded source statically with a restricted
+  pure-body interpreter and never executes inspected repository modules. Its
+  outputs are review-required candidates labelled by derivation kind. Writing
+  is opt-in (`--write`), restricted to `tests/generated/`, path-validated,
+  collision-checked, symlink-checked and atomic. `--validate` only runs through
+  the existing Runtime backend (local requires `--trust-local`).
+
+### Runtime, Scope and Mutator
+
+- Runtime has no third-party runtime dependency and does not install packages
+  at execution time. `LocalBackend` executes trusted project code on the host
+  and requires explicit `--trust-local`/`trusted_local=True`; it is **not a
+  sandbox**. `DockerBackend` retains existing container restrictions when a
+  Docker engine and restricted image are available.
+- Scope runs instrumented pytest through the selected Runtime backend and
+  returns bounded structured results; incomplete execution never becomes a
+  passing report.
+- Mutator mutates real ASTs only in disposable workspace snapshots, validates
+  syntax and semantic AST change before evaluation, bounds collected sites and
+  budgets, hash-checks original source files before/after and reports cleanup.
+  Mutant outcomes are separated precisely; invalid/timed-out/error/unsupported
+  mutants are excluded from the score denominator rather than counted as killed.
+
+### Sentinel and reporting
+
+- Sentinel only parses bounded already-collected text; it does not import or
+  execute the tested project. Reports separate observed facts from inferred
+  explanations, sanitize control characters, bound message/frame/item sizes and
+  reject malformed, oversized or symlinked saved reports.
+- Report HTML escapes every untrusted value, is standalone and script-free (no
+  script tags, forms or iframes), bounds embedded data previews, and never
+  converts missing data into a passing value. Report writes are atomic and
+  refuse symlinks, directories and oversized output; reads reject missing,
+  symlinked, oversized, malformed or wrong-schema files.
+- CLI text output escapes control characters from untrusted paths/messages;
+  JSON uses explicit sorted deterministic keys.
+
+### Intelligence (optional AI)
+
+- Provider access is optional and isolated behind `AIProvider`.
+  `OllamaProvider` defaults to loopback (`127.0.0.1`, `localhost`, `::1`) and
+  rejects non-loopback hosts unless `allow_remote=True`; credentials, queries
+  and fragments in host URLs are rejected. Redirects are not followed, response
+  size is capped at 1 MiB and timeout must be in `(0, 300]`.
+- Source code is transmitted only with explicit `transmit_source=True` or
+  `--allow-source-transmission`. Context and source are bounded and heuristically
+  redacted before prompt construction. Prompt delimiters are not a security
+  boundary.
+- Model output is untrusted data: strict JSON extraction, strict per-task schema
+  validation, bounded string/list sizes, no tool execution, no file writes and
+  no automatic application. Results carry `status="unverified-suggestion"` and
+  `verified=False`; Verify's AI stage is advisory and never changes overall
+  status.
+
 ## Future hardening
 
-Further independent security testing, release provenance and reproducible dependencies remain development objectives. Phase 4 test selection and future AI integration must preserve these trust boundaries. Repository text, issues, generated code and output must be treated as untrusted data; future model tooling requires constrained access, reviewable changes and safeguards against leaking secrets. Prompt delimiters alone are not a security boundary.
+Further independent security testing, release provenance and reproducible dependencies remain development objectives. Phase 4 test selection and implemented optional AI integration must preserve these trust boundaries. Repository text, issues, generated code and output must be treated as untrusted data; future model tooling requires constrained access, reviewable changes and safeguards against leaking secrets. Prompt delimiters alone are not a security boundary.
 
 Report suspected vulnerabilities privately through the repository's [Security page](https://github.com/ihabyehia-dev/CATCH/security) where private reporting is available. Avoid publishing exploit details, credentials or sensitive reports in public issues.
