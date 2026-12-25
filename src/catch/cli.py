@@ -249,6 +249,53 @@ def build_parser() -> argparse.ArgumentParser:
     ai.add_argument("--timeout", type=float, default=30.0)
     ai.add_argument("--format", choices=("text", "json"), default="text")
 
+    verify = subparsers.add_parser(
+        "verify",
+        help="run unified verification with configurable stages and quality gates",
+    )
+    verify.add_argument("path", metavar="PATH")
+    verify.add_argument("--backend", choices=("docker", "local"), default="docker")
+    verify.add_argument("--trust-local", action="store_true")
+    verify.add_argument("--python", default="python")
+    verify.add_argument("--source", default=".")
+    verify.add_argument("--pytest-arg", action="append", default=[])
+    verify.add_argument("--timeout", type=float, default=300.0)
+    verify.add_argument("--no-analysis", action="store_true")
+    verify.add_argument("--no-discovery", action="store_true")
+    verify.add_argument("--selection", action="store_true")
+    verify.add_argument(
+        "--selection-mode",
+        choices=("full", "conservative", "optimized"),
+        default="conservative",
+    )
+    verify.add_argument("--base")
+    verify.add_argument("--evidence", type=Path)
+    verify.add_argument("--no-execution", action="store_true")
+    verify.add_argument("--no-diagnostics", action="store_true")
+    verify.add_argument("--coverage", action="store_true")
+    verify.add_argument("--mutation", action="store_true")
+    verify.add_argument("--mutation-max-mutants", type=int, default=10)
+    verify.add_argument("--mutation-timeout", type=float, default=60.0)
+    verify.add_argument(
+        "--generated-test",
+        action="append",
+        default=[],
+        help="generated test file relative path",
+    )
+    verify.add_argument(
+        "--ai", action="store_true", help="add optional advisory AI interpretation"
+    )
+    verify.add_argument("--ai-provider", choices=("fake", "ollama"), default="fake")
+    verify.add_argument("--ai-model", default="llama3.2")
+    verify.add_argument("--ai-host", default="http://127.0.0.1:11434")
+    verify.add_argument("--max-test-failures", type=int, default=0)
+    verify.add_argument("--max-collection-errors", type=int, default=0)
+    verify.add_argument("--min-coverage", type=float)
+    verify.add_argument("--min-mutation-score", type=float)
+    verify.add_argument("--format", choices=("text", "json"), default="text")
+    verify.add_argument("--report", type=Path, help="write JSON verification report")
+    verify.add_argument("--html", type=Path, help="write standalone HTML report")
+
     return parser
 
 
@@ -597,6 +644,101 @@ def _handle_ai(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _handle_verify(args: argparse.Namespace) -> int:
+    from catch.intelligence import AIProvider, FakeProvider, OllamaProvider
+    from catch.report import html_report, terminal_report, write_text_file
+    from catch.verify import OverallStatus, VerifyOptions, run_verification
+
+    execution_like = (
+        not args.no_execution
+        or bool(args.generated_test)
+        or bool(args.coverage)
+        or bool(args.mutation)
+    )
+    if args.backend == "local" and not args.trust_local and execution_like:
+        print("catch: error: local execution requires --trust-local", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        provider: AIProvider | None = None
+        if args.ai:
+            provider = (
+                FakeProvider()
+                if args.ai_provider == "fake"
+                else OllamaProvider(model=args.ai_model, host=args.ai_host)
+            )
+        options = VerifyOptions(
+            enable_analysis=not args.no_analysis,
+            enable_discovery=not args.no_discovery,
+            enable_selection=bool(args.selection),
+            enable_execution=not args.no_execution,
+            enable_diagnostics=not args.no_diagnostics,
+            enable_coverage=bool(args.coverage),
+            enable_mutation=bool(args.mutation),
+            enable_generated_tests=bool(args.generated_test),
+            enable_ai=bool(args.ai),
+            generated_tests=tuple(args.generated_test),
+            selection_mode=args.selection_mode,
+            base=args.base,
+            evidence_path=args.evidence,
+            source=args.source,
+            pytest_args=tuple(args.pytest_arg),
+            mutation_max_mutants=args.mutation_max_mutants,
+            mutation_timeout_seconds=args.mutation_timeout,
+            timeout_seconds=args.timeout,
+            python_executable=args.python,
+            trusted_local=bool(args.trust_local),
+            max_test_failures=args.max_test_failures,
+            max_collection_errors=args.max_collection_errors,
+            min_coverage=args.min_coverage,
+            min_mutation_score=args.min_mutation_score,
+            ai_provider=provider,
+        )
+        root = Path(args.path)
+        from catch.runtime.backends.docker import DockerBackend
+        from catch.runtime.backends.local import LocalBackend
+
+        backend = (
+            DockerBackend(image="catch-pytest:3.12")
+            if args.backend == "docker"
+            else LocalBackend()
+        )
+        report = run_verification(
+            backend,
+            root,
+            options=options,
+        )
+    except InvalidRepositoryError as exc:
+        print(
+            f"catch: error: {exc.message}: {_safe_text(str(exc.path))}",
+            file=sys.stderr,
+        )
+        return EXIT_INVALID_PATH
+    except (ValueError, OSError) as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_USAGE
+    payload = report.to_dict()
+    try:
+        if args.report is not None:
+            json_text = (
+                json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
+            )
+            write_text_file(args.report, json_text)
+        if args.html is not None:
+            write_text_file(args.html, html_report(payload))
+    except (ValueError, OSError) as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.format == "json":
+        print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(terminal_report(payload))
+    if report.overall is OverallStatus.PASSED:
+        return EXIT_OK
+    if report.overall is OverallStatus.INFRASTRUCTURE_ERROR:
+        return EXIT_DIAGNOSTICS
+    return EXIT_DIAGNOSTICS
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
@@ -634,6 +776,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "sentinel": _handle_sentinel,
         "mutate": _handle_mutate,
         "ai": _handle_ai,
+        "verify": _handle_verify,
     }
     if args.command in new_handlers:
         return new_handlers[args.command](args)
