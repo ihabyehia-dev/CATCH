@@ -1,0 +1,222 @@
+{
+  "environment": {
+    "backend": "local",
+    "catch_version": "0.1.0",
+    "cpu_count": 28,
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "python_executable": "C:\\Users\\User\\CATCH-PR8\\.venv\\Scripts\\python.exe",
+    "python_version": "3.12.10"
+  },
+  "fixture": {
+    "deterministic": true,
+    "functions_per_module": 2,
+    "modules": 8,
+    "tests_per_module": 2
+  },
+  "iterations": 3,
+  "runs": {
+    "forge": [
+      {
+        "candidates": 40,
+        "modules": 8,
+        "seconds": 0.007098,
+        "syntax_valid": true,
+        "unsupported": 0
+      },
+      {
+        "candidates": 40,
+        "modules": 8,
+        "seconds": 0.006182,
+        "syntax_valid": true,
+        "unsupported": 0
+      },
+      {
+        "candidates": 40,
+        "modules": 8,
+        "seconds": 0.006845,
+        "syntax_valid": true,
+        "unsupported": 0
+      }
+    ],
+    "intelligence_fake_provider": [
+      {
+        "deterministic": true,
+        "provider": "fake",
+        "seconds": 0.000294,
+        "tasks": 10
+      },
+      {
+        "deterministic": true,
+        "provider": "fake",
+        "seconds": 0.000133,
+        "tasks": 10
+      },
+      {
+        "deterministic": true,
+        "provider": "fake",
+        "seconds": 0.000127,
+        "tasks": 10
+      }
+    ],
+    "mutation": [
+      {
+        "baseline_ok": true,
+        "budget": {
+          "max_mutants": 6,
+          "max_per_file": 6,
+          "timeout_seconds": 60.0
+        },
+        "counts": {
+          "execution-error": 0,
+          "inconclusive": 0,
+          "invalid": 0,
+          "killed": 6,
+          "skipped": 0,
+          "survived": 0,
+          "timed-out": 0,
+          "unsupported": 0
+        },
+        "original_preserved": true,
+        "score": 100.0,
+        "seconds": 2.564512,
+        "total_collected": 6,
+        "workspace_cleaned": true
+      }
+    ],
+    "report_html": [
+      {
+        "contains_script_tag": false,
+        "html_bytes": 21317,
+        "seconds": 0.000467
+      },
+      {
+        "contains_script_tag": false,
+        "html_bytes": 21317,
+        "seconds": 0.00032
+      },
+      {
+        "contains_script_tag": false,
+        "html_bytes": 21317,
+        "seconds": 0.000305
+      }
+    ],
+    "sentinel": [
+      {
+        "diagnostics": 0,
+        "execution_seconds": 0.368446,
+        "failed": 0,
+        "groups": 0,
+        "ingest_seconds": 4.2e-05,
+        "passed": 16,
+        "report_complete": true
+      },
+      {
+        "diagnostics": 0,
+        "execution_seconds": 0.352602,
+        "failed": 0,
+        "groups": 0,
+        "ingest_seconds": 3.9e-05,
+        "passed": 16,
+        "report_complete": true
+      },
+      {
+        "diagnostics": 0,
+        "execution_seconds": 0.318337,
+        "failed": 0,
+        "groups": 0,
+        "ingest_seconds": 3.8e-05,
+        "passed": 16,
+        "report_complete": true
+      }
+    ],
+    "verify_coverage": [
+      {
+        "coverage_percent": 100.0,
+        "overall": "passed",
+        "seconds": 0.51129,
+        "stages": {
+          "analysis": "passed",
+          "coverage": "passed",
+          "diagnostics": "passed",
+          "discovery": "passed",
+          "execution": "passed"
+        }
+      },
+      {
+        "coverage_percent": 100.0,
+        "overall": "passed",
+        "seconds": 0.504197,
+        "stages": {
+          "analysis": "passed",
+          "coverage": "passed",
+          "diagnostics": "passed",
+          "discovery": "passed",
+          "execution": "passed"
+        }
+      },
+      {
+        "coverage_percent": 100.0,
+        "overall": "passed",
+        "seconds": 0.508766,
+        "stages": {
+          "analysis": "passed",
+          "coverage": "passed",
+          "diagnostics": "passed",
+          "discovery": "passed",
+          "execution": "passed"
+        }
+      }
+    ]
+  },
+  "scope": "deterministic synthetic repository fixture; local backend; bounded budgets; measured on the host recorded below",
+  "summary": {
+    "forge": {
+      "candidates": 40,
+      "median_seconds": 0.006845,
+      "unsupported": 0
+    },
+    "intelligence_fake_provider": {
+      "deterministic": true,
+      "median_seconds_for_10_tasks": 0.000133
+    },
+    "mutation": {
+      "baseline_ok": true,
+      "budget": {
+        "max_mutants": 6,
+        "max_per_file": 6,
+        "timeout_seconds": 60.0
+      },
+      "counts": {
+        "execution-error": 0,
+        "inconclusive": 0,
+        "invalid": 0,
+        "killed": 6,
+        "skipped": 0,
+        "survived": 0,
+        "timed-out": 0,
+        "unsupported": 0
+      },
+      "original_preserved": true,
+      "score": 100.0,
+      "seconds": 2.564512,
+      "total_collected": 6,
+      "workspace_cleaned": true
+    },
+    "report_html": {
+      "html_bytes": 21317,
+      "median_seconds": 0.00032
+    },
+    "sentinel": {
+      "diagnostics": 0,
+      "median_execution_seconds": 0.352602,
+      "median_ingest_seconds": 3.9e-05,
+      "passed": 16
+    },
+    "verify_coverage": {
+      "coverage_percent": 100.0,
+      "median_seconds": 0.508766,
+      "overall": "passed"
+    }
+  }
+}
