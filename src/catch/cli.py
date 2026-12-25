@@ -191,6 +191,27 @@ def build_parser() -> argparse.ArgumentParser:
         "--compare", type=Path, help="compare against a previous JSON report"
     )
 
+    mutate = subparsers.add_parser(
+        "mutate", help="run bounded mutation testing in disposable snapshots"
+    )
+    mutate.add_argument("path", metavar="PATH")
+    mutate.add_argument(
+        "--file",
+        action="append",
+        default=[],
+        help="repository-relative source file (repeatable)",
+    )
+    mutate.add_argument("--max-mutants", type=int, default=25)
+    mutate.add_argument("--max-per-file", type=int, default=10)
+    mutate.add_argument(
+        "--timeout", type=float, default=60.0, help="per-mutant timeout seconds"
+    )
+    mutate.add_argument("--backend", choices=("docker", "local"), default="docker")
+    mutate.add_argument("--trust-local", action="store_true")
+    mutate.add_argument("--python", default="python")
+    mutate.add_argument("--pytest-arg", action="append", default=[])
+    mutate.add_argument("--format", choices=("text", "json"), default="text")
+
     return parser
 
 
@@ -405,6 +426,72 @@ def _handle_sentinel(args: argparse.Namespace) -> int:
     return EXIT_DIAGNOSTICS if bad else EXIT_OK
 
 
+def _handle_mutate(args: argparse.Namespace) -> int:
+    from catch.lens.discovery import validate_root
+    from catch.mutator import run_mutation
+
+    if args.backend == "local" and not args.trust_local:
+        print("catch: error: local execution requires --trust-local", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        root = validate_root(Path(args.path))
+        from catch.runtime.backends.docker import DockerBackend
+        from catch.runtime.backends.local import LocalBackend
+
+        backend = (
+            DockerBackend(image="catch-pytest:3.12")
+            if args.backend == "docker"
+            else LocalBackend()
+        )
+        report = run_mutation(
+            backend,
+            root,
+            files=tuple(args.file) if args.file else None,
+            max_mutants=args.max_mutants,
+            max_per_file=args.max_per_file,
+            timeout_seconds=args.timeout,
+            trusted_local=bool(args.trust_local),
+            python_executable=args.python,
+            extra_args=tuple(args.pytest_arg),
+        )
+    except InvalidRepositoryError as exc:
+        print(
+            f"catch: error: {exc.message}: {_safe_text(str(exc.path))}",
+            file=sys.stderr,
+        )
+        return EXIT_INVALID_PATH
+    except (ValueError, OSError) as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_USAGE
+    payload = report.to_dict()
+    if args.format == "json":
+        print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print("CATCH Mutator mutation report")
+        print(f"score: {report.score}")
+        print(f"counts: {json.dumps(report.counts, sort_keys=True)}")
+        print(f"baseline ok: {report.baseline_ok}")
+        print(
+            f"original preserved: {report.original_preserved}; "
+            f"workspaces cleaned: {report.workspace_cleaned}"
+        )
+        if report.error:
+            print(f"error: {_safe_text(report.error)}")
+        for item in report.results:
+            print(
+                f"  [{item.status.value}] {item.id} {item.file}:{item.line} "
+                f"{item.operator} {_safe_text(item.description)}"
+            )
+    if (
+        not report.baseline_ok
+        or report.error
+        or not report.original_preserved
+        or not report.workspace_cleaned
+    ):
+        return EXIT_DIAGNOSTICS
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
@@ -440,6 +527,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     new_handlers = {
         "forge": _handle_forge,
         "sentinel": _handle_sentinel,
+        "mutate": _handle_mutate,
     }
     if args.command in new_handlers:
         return new_handlers[args.command](args)
