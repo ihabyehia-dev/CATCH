@@ -21,12 +21,13 @@ from catch.lens.models import Diagnostic
 
 def _read_bounded_utf8(path: str | Path, max_bytes: int) -> str:
     from pathlib import Path
+
     file_path = Path(path)
-    with file_path.open('rb') as stream:
+    with file_path.open("rb") as stream:
         data = stream.read(max_bytes + 1)
     if len(data) > max_bytes:
-        raise ValueError(f'File exceeds {max_bytes} byte limit: {file_path}')
-    return data.decode('utf-8')
+        raise ValueError(f"File exceeds {max_bytes} byte limit: {file_path}")
+    return data.decode("utf-8")
 
 
 EXIT_OK = 0
