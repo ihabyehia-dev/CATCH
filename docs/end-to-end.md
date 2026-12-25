@@ -27,3 +27,18 @@ incomplete reports, or analysis diagnostics.
 Limitations: Python/pytest only; line coverage, not branch coverage; a
 missing instrumentation dependency produces an incomplete report. Static Lens
 analysis runs before the selected test backend and does not execute code.
+
+## Unified Phase 5-11 workflow
+
+`catch verify PATH` supersedes running each phase manually when a single
+staged verification report is wanted. It can enable analysis, discovery,
+execution, diagnostics, optional selection (Git), generated-test validation,
+line coverage, mutation testing and advisory AI interpretation, with gates such
+as `--min-coverage`, `--min-mutation-score`, `--max-test-failures` and
+`--max-collection-errors`. Reports can be saved as JSON and standalone HTML via
+`--report PATH --html PATH`, and rendered later with
+`catch report JSON_REPORT --format html|json|text`.
+
+Local execution for `run`, `select-run`, `select-record`, `forge --validate`,
+`sentinel`, `mutate` and `verify` always requires `--trust-local`. Phase 5-11
+runtime defaults use Docker when available; Docker-backed execution requires an available Docker engine and prebuilt image; verify it independently in the intended environment. The Phase 5–11 benchmark is recorded in `tools/phase5-11-benchmark.json`.

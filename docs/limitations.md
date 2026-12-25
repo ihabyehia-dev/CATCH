@@ -1,6 +1,6 @@
 # Current limitations and next milestones
 
-CATCH is an early-alpha, Python-focused source analysis and testing platform. Phases 1–3 are merged into `main`; Phase 4 (intelligent test selection) is under development on a separate branch. The Lens analyzer is non-executing, while the explicitly invoked runtime and pipeline can execute pytest and measure baseline line coverage.
+CATCH is an early-alpha, Python-focused source analysis and testing platform. Phases 1–3 and the Phase 5–11 modules are implemented; Phase 4 selection remains conservative, and the literal-only prototype does not establish general pytest optimization. The Lens analyzer is non-executing, while the explicitly invoked runtime and pipeline can execute pytest and measure baseline line coverage.
 
 ## Source analysis (Lens)
 
@@ -24,12 +24,89 @@ CATCH is an early-alpha, Python-focused source analysis and testing platform. Ph
 
 See also [pytest integration](pytest-integration.md), [Docker execution](pytest-docker.md), [Scope](scope.md) and the [end-to-end pipeline](end-to-end.md).
 
+## Phase 5–11 feature limitations
+
+### Forge
+
+- Only top-level synchronous Python functions with supported simple
+  parameters/annotations and restricted pure bodies are handled. Decorated
+  functions, async functions, varargs/kwargs, keyword-only parameters and
+  dynamic constructs are reported unsupported rather than guessed.
+- `type-derived` and `characterization` expected values are interpreted from the
+  current implementation, not an independent specification; they may encode
+  existing bugs. Every candidate requires review; passing tests is not proof of
+  correctness.
+- The pure-body interpreter is intentionally restricted and not full Python
+  semantics. `contract` cases rely on explicit docstring examples and matching
+  argument counts.
+- Generation writes only under `tests/generated/`; there is no automatic
+  deletion/pruning of stale generated files, and `--overwrite` is explicit.
+- Validation executes generated tests via Runtime and therefore has all runtime
+  backend limitations (trusted local or available Docker).
+
+### Sentinel
+
+- Diagnostics are heuristic parses of bounded pytest/coverage messages and
+  tracebacks; nonstandard output, custom plugins, very long messages or
+  unusual formats may be classified incompletely or as unknown/incomplete.
+- Inferred explanations are suggestions, not confirmed root causes. Saved
+  report comparison groups by deterministic failure keys; it is not a semantic
+  historical database.
+- Message/frame/item/report caps truncate very large outputs intentionally.
+
+### Mutator
+
+- Mutations are a conservative subset of AST operators on executable bodies;
+  type annotations, decorators, defaults, module-level code and tests are not
+  mutated. Unsupported constructs are counted/reported, not mutated.
+- Snapshot mutation testing executes tests repeatedly and can be slow on larger
+  repositories; hard budgets (`max_mutants`, `max_per_file`, `max_files`,
+  timeout, collection/skipped detail caps) intentionally bound work and may
+  truncate/queue remaining mutants as skipped.
+- Score excludes all non-killed/survived outcomes; a high score on a tiny
+  mutant set is not strong evidence of test quality. A failing baseline stops
+  mutation testing with no score. Test flakiness/timeouts can affect outcomes.
+- Snapshot isolation protects the original tree from CATCH's edits, but tests
+  can still have external side effects (network/filesystem outside the
+  snapshot) when executed through trusted local or an insufficiently restricted
+  backend. Snapshot copying also has explicit byte/entry limits.
+
+### Intelligence
+
+- AI is optional/unverified advisory assistance only. Output schema validation
+  prevents malformed structure but cannot make content true or safe.
+- Heuristic redaction may miss secrets or redact non-secrets; bounded context
+  truncates large inputs. Source transmission requires explicit authorization,
+  but report context for context-based tasks is sent after redaction/bounding.
+- `FakeProvider` is deterministic placeholder data, not real inference.
+  `OllamaProvider` streaming is disabled, results are not cached, and no
+  multi-provider orchestration/agent tools exist.
+- Prompt delimiters and system instructions are not security boundaries.
+  Do not send untrusted/sensitive data to remote hosts.
+
+### Verify and reporting
+
+- Verification orchestrates existing stages and gates; it does not prove all
+  defects are found or replace CI/review. Optional coverage is line coverage
+  only (not branch/path), and coverage/mutation scores can be incomplete or
+  unavailable; missing evidence never passes a gate.
+- Selection integration is fail-closed and uses conservative Git impact logic;
+  it is not proof that excluded tests are safe. Without Git, selection reports
+  infrastructure error and CLI exit 5.
+- AI stages are advisory and excluded from overall status by design.
+- HTML/terminal reports are local static artifacts, not a hosted web dashboard
+  with authentication/database/persistence. HTML preview truncates large data,
+  escaping is applied to displayed fields, and report files are bounded to 16
+  MB; report I/O checks symlinks/types but is not a defense against hostile
+  concurrent filesystem races.
+- Terminal/HTML outputs are intended for human review; automation should use
+  versioned JSON with explicit statuses.
+
 ## Next milestones
 
-- Phase 4: intelligent test selection (in development, not merged).
-- Local AI inference, targeted test generation and validation.
-- Mutation testing, broader failure investigation and advanced coverage.
-- Language adapter exploration and additional target languages.
-- Reproducible performance benchmarks, further security evaluation and developer experience improvements.
+- Validate Docker-backed integration and the full CI platform/Python matrix.
+- Evaluate real Ollama models and redaction limits in a controlled environment.
+- Extend language adapters and independently evaluate isolation and security.
+- Benchmark representative real repositories before making performance claims.
 
-Native extensions, a graphical dashboard and persistence beyond the existing syntax cache remain future work. No production-readiness, comprehensive security, or performance claim is made. Milestones are development goals, not delivery commitments.
+Native extensions, a hosted graphical dashboard and report persistence remain future work. No production-readiness or comprehensive security claim is made.
