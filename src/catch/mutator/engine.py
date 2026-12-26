@@ -404,7 +404,12 @@ def run_mutation(
             counts={status.value: 0 for status in MutantStatus},
             score=None,
             results=(),
-            error="Baseline test run must pass completely before mutation testing",
+            error=(
+                f"Mutation baseline timed out after {timeout_seconds:g} seconds;"
+                " increase the timeout with --timeout."
+                if baseline_result.execution.outcome is ExecutionOutcome.TIMEOUT
+                else "Baseline test run must pass completely before mutation testing"
+            ),
             total_collected=len(collected),
             truncated_sites=truncated_sites,
             original_preserved=True,
