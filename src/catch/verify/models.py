@@ -154,7 +154,11 @@ class VerifyOptions:
             value = getattr(self, name)
             if type(value) is not int or value < 0:
                 raise ValueError(f"{name} must be a non-negative integer")
-        for name in ("mutation_max_mutants", "mutation_max_per_file", "mutation_max_files"):
+        for name in (
+            "mutation_max_mutants",
+            "mutation_max_per_file",
+            "mutation_max_files",
+        ):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be positive")
         for name in ("min_coverage", "min_mutation_score"):
