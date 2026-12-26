@@ -160,7 +160,10 @@ class _Collector:
         order = self.counter
         self.counter += 1
         if executable:
-            self._record(node, order)
+            if len(self.sites) < self.max_sites:
+                self._record(node, order)
+            elif self._has_mutation_candidate(node):
+                self.truncated = True
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             # Field order matches ast.iter_child_nodes: args, body, decorators,
             # returns, type_comment, type_params.
@@ -202,6 +205,22 @@ class _Collector:
             return
         for child_node in ast.iter_child_nodes(node):
             self.visit(child_node, executable=executable)
+
+    @staticmethod
+    def _has_mutation_candidate(node: ast.AST) -> bool:
+        if isinstance(node, ast.BinOp):
+            return bool(_ARITHMETIC_MAP.get(type(node.op)))
+        if isinstance(node, ast.Compare):
+            return any(type(op) in _COMPARISON_MAP for op in node.ops)
+        if isinstance(node, (ast.BoolOp, ast.If)):
+            return True
+        if isinstance(node, ast.Return):
+            return node.value is not None and not (
+                isinstance(node.value, ast.Constant) and node.value.value is None
+            )
+        if isinstance(node, ast.Constant):
+            return _constant_mutation(node.value) is not None
+        return False
 
     def _record(self, node: ast.AST, order: int) -> None:
         if isinstance(node, ast.BinOp):
