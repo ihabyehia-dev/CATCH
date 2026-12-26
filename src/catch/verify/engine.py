@@ -421,7 +421,12 @@ def run_verification(
     test_files: tuple[str, ...] = ()
     if opts.enable_analysis:
         try:
-            analysis = analyze_repository(resolved)
+            if opts.precomputed_analysis is not None:
+                analysis = opts.precomputed_analysis
+            elif opts.discovery_options is not None:
+                analysis = analyze_repository(resolved, options=opts.discovery_options)
+            else:
+                analysis = analyze_repository(resolved)
             diagnostics = analysis.statistics.diagnostics_total
             status = (
                 StageStatus.PASSED
@@ -728,6 +733,9 @@ def run_verification(
                     backend,
                     resolved,
                     max_mutants=opts.mutation_max_mutants,
+                    max_per_file=opts.mutation_max_per_file,
+                    max_files=opts.mutation_max_files,
+                    files=opts.mutation_files,
                     timeout_seconds=opts.mutation_timeout_seconds,
                     trusted_local=opts.trusted_local,
                     python_executable=opts.python_executable,

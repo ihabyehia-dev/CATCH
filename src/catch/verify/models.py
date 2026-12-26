@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from catch.intelligence.provider import AIProvider
+from catch.lens.discovery import DiscoveryOptions
+from catch.lens.models import RepositoryAnalysis
 
 VERIFY_SCHEMA_VERSION = 1
 
@@ -123,6 +125,9 @@ class VerifyOptions:
     source: str = "."
     pytest_args: tuple[str, ...] = ()
     mutation_max_mutants: int = 10
+    mutation_max_per_file: int = 10
+    mutation_max_files: int = 50
+    mutation_files: tuple[str, ...] | None = None
     mutation_timeout_seconds: float = 60.0
     timeout_seconds: float = 300.0
     python_executable: str = "python"
@@ -135,18 +140,27 @@ class VerifyOptions:
     require_complete: bool = True
     ai_provider: AIProvider | None = None
     ai_timeout_seconds: float = 30.0
+    discovery_options: DiscoveryOptions | None = None
+    precomputed_analysis: RepositoryAnalysis | None = None
 
     def __post_init__(self) -> None:
         for name in (
             "max_test_failures",
             "max_collection_errors",
             "mutation_max_mutants",
+            "mutation_max_per_file",
+            "mutation_max_files",
         ):
             value = getattr(self, name)
             if type(value) is not int or value < 0:
                 raise ValueError(f"{name} must be a non-negative integer")
-        if self.mutation_max_mutants < 1:
-            raise ValueError("mutation_max_mutants must be positive")
+        for name in (
+            "mutation_max_mutants",
+            "mutation_max_per_file",
+            "mutation_max_files",
+        ):
+            if getattr(self, name) < 1:
+                raise ValueError(f"{name} must be positive")
         for name in ("min_coverage", "min_mutation_score"):
             bound = getattr(self, name)
             if bound is not None and not (0.0 <= bound <= 100.0):

@@ -38,11 +38,35 @@ EXIT_DIAGNOSTICS = 4
 
 EXIT_INFRASTRUCTURE = 5
 
+_KNOWN_SUBCOMMANDS = frozenset(
+    {
+        "analyze",
+        "metrics",
+        "run",
+        "select",
+        "select-run",
+        "pure-select-run",
+        "pure-pytest-run",
+        "select-record",
+        "forge",
+        "sentinel",
+        "mutate",
+        "ai",
+        "verify",
+        "report",
+    }
+)
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="catch",
         description="CATCH - deterministic static Python repository analysis.",
+        epilog=(
+            "Quick start: run 'catch PATH' for a guided project health check, or "
+            "'catch PATH --deep' to add bounded mutation testing. "
+            "Run 'catch PATH --help' for quickstart options."
+        ),
     )
     parser.add_argument(
         "--version",
@@ -306,6 +330,149 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--format", choices=("text", "html", "json"), default="text")
     report.add_argument("--output", type=Path)
     return parser
+
+
+def build_quickstart_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="catch",
+        usage="%(prog)s PATH [options]",
+        description=(
+            "CATCH guided project health check: static analysis, tests, "
+            "baseline line coverage, failure diagnostics and verification "
+            "gates, with optional bounded mutation testing."
+        ),
+    )
+    parser.add_argument("path", metavar="PATH", help="Python project directory")
+    parser.add_argument(
+        "--deep",
+        action="store_true",
+        help="also run bounded mutation testing through the existing Mutator",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=("docker", "local"),
+        default="docker",
+        help="execution backend (default: docker)",
+    )
+    parser.add_argument(
+        "--trust-local",
+        action="store_true",
+        help="authorize local execution of the project's tests (not a sandbox)",
+    )
+    parser.add_argument(
+        "--python",
+        default=None,
+        help=(
+            "Python executable for the execution backend (default: the "
+            "interpreter running CATCH for local; 'python' for docker)"
+        ),
+    )
+    parser.add_argument(
+        "--pytest-arg",
+        action="append",
+        default=[],
+        help="additional pytest argument forwarded to test execution (repeatable)",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        help=(
+            "execution timeout in seconds; sets both the test timeout and the "
+            "mutation baseline/per-mutant timeout (defaults: 300 tests, 60 "
+            "mutation)"
+        ),
+    )
+    return parser
+
+
+def _looks_like_path(value: str) -> bool:
+    if value in (".", "..") or any(char.isspace() for char in value):
+        return True
+    if value.endswith(("/", "\\")) or any(char in value for char in "/\\:"):
+        return True
+    try:
+        return Path(value).exists()
+    except OSError:
+        return False
+
+
+def _is_quickstart_invocation(argv: Sequence[str]) -> bool:
+    if not argv:
+        return False
+    first = argv[0]
+    if first in _KNOWN_SUBCOMMANDS or first in ("-h", "--help", "--version"):
+        return False
+    if first.startswith("-"):
+        return True
+    return _looks_like_path(first)
+
+
+def _handle_quickstart(args: argparse.Namespace) -> int:
+    from catch.quickstart import (
+        DEFAULT_TIMEOUT_SECONDS,
+        QuickstartOptions,
+        render_quickstart_text,
+        run_quickstart,
+    )
+    from catch.runtime.backends.docker import DockerBackend
+    from catch.runtime.backends.local import LocalBackend
+
+    if args.backend == "local" and not args.trust_local:
+        print("catch: error: local execution requires --trust-local", file=sys.stderr)
+        return EXIT_USAGE
+    backend = (
+        DockerBackend(image="catch-pytest:3.12")
+        if args.backend == "docker"
+        else LocalBackend()
+    )
+    try:
+        options = QuickstartOptions(
+            deep=bool(args.deep),
+            trusted_local=bool(args.trust_local),
+            python_executable=args.python,
+            timeout_seconds=(
+                DEFAULT_TIMEOUT_SECONDS if args.timeout is None else args.timeout
+            ),
+            pytest_args=tuple(args.pytest_arg),
+            # argparse defaults --timeout to None so an explicit value (even
+            # 300, the implicit test default) also overrides mutation timeouts.
+            mutation_timeout_seconds=args.timeout,
+        )
+        report = run_quickstart(backend, Path(args.path), options=options)
+    except InvalidRepositoryError as exc:
+        print(
+            f"catch: error: {exc.message}: {_safe_text(str(exc.path))}",
+            file=sys.stderr,
+        )
+        return EXIT_INVALID_PATH
+    except ConfigurationError as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_USAGE
+    except KeyboardInterrupt:
+        print("catch: interrupted", file=sys.stderr)
+        return 130
+    except (ValueError, OSError) as exc:
+        print(f"catch: error: {_safe_text(str(exc))}", file=sys.stderr)
+        return EXIT_USAGE
+    except Exception as exc:
+        print(
+            "catch: error: internal failure: "
+            f"{_safe_text(f'{type(exc).__name__}: {exc}')}",
+            file=sys.stderr,
+        )
+        return EXIT_INFRASTRUCTURE
+    if args.format == "json":
+        print(json.dumps(report.to_dict(), indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(render_quickstart_text(report))
+    return report.exit_code
 
 
 def _safe_text(value: str) -> str:
@@ -779,8 +946,11 @@ def _handle_report(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    if _is_quickstart_invocation(raw_args):
+        return _handle_quickstart(build_quickstart_parser().parse_args(raw_args))
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_args)
     if args.command is None:
         parser.print_usage(sys.stderr)
         print(
