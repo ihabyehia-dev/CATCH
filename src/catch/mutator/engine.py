@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import hashlib
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -219,6 +220,7 @@ def _evaluate_mutant(
     spec: MutantSpec,
     source: str,
     *,
+    original_tree: ast.AST | None = None,
     run_budget: ExecutionBudget,
     trusted_local: bool,
     python_executable: str,
@@ -227,7 +229,7 @@ def _evaluate_mutant(
     snapshot_entries: int,
 ) -> _Outcome:
     try:
-        mutated = apply_mutant(source, spec)
+        mutated = apply_mutant(source, spec, original_tree=original_tree)
     except (ValueError, TypeError, RecursionError):
         mutated = None
     if mutated is None:
@@ -239,7 +241,11 @@ def _evaluate_mutant(
             MutantStatus.INVALID, "mutation produced no source change", None, True
         )
     try:
-        original_tree = ast.parse(source, filename=spec.file)
+        original_tree = (
+            original_tree
+            if original_tree is not None
+            else ast.parse(source, filename=spec.file)
+        )
         mutated_tree = ast.parse(mutated, filename=spec.file)
         compile(mutated_tree, spec.file, "exec")
     except (SyntaxError, ValueError, TypeError, RecursionError):
@@ -418,16 +424,25 @@ def run_mutation(
             max_per_file=max_per_file,
             timeout_seconds=timeout_seconds,
         )
+    original_trees: dict[str, ast.AST] = {}
     evaluated = collected[:max_mutants]
     skipped_after_budget = collected[max_mutants:]
     results: list[MutantResult] = []
     workspace_cleaned = True
     for spec in evaluated:
+        if spec.file not in original_trees:
+            with contextlib.suppress(
+                SyntaxError, ValueError, TypeError, RecursionError
+            ):
+                original_trees[spec.file] = ast.parse(
+                    sources[spec.file], filename=spec.file
+                )
         outcome = _evaluate_mutant(
             backend,
             resolved,
             spec,
             sources[spec.file],
+            original_tree=original_trees.get(spec.file),
             run_budget=run_budget,
             trusted_local=trusted_local,
             python_executable=python_executable,

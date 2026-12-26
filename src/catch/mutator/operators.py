@@ -415,10 +415,16 @@ def collect_mutants(
     return tuple(collector.sites), collector.truncated, collector.unsupported
 
 
-def apply_mutant(source: str, spec: MutantSpec) -> str | None:
+def apply_mutant(
+    source: str, spec: MutantSpec, *, original_tree: ast.AST | None = None
+) -> str | None:
     """Return mutated source for the exact site, or None if not applicable."""
     try:
-        tree = ast.parse(source, filename=spec.file)
+        tree = (
+            original_tree
+            if original_tree is not None
+            else ast.parse(source, filename=spec.file)
+        )
     except (SyntaxError, ValueError, RecursionError):
         return None
     copied = copy.deepcopy(tree)
