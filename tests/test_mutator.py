@@ -24,6 +24,21 @@ from conftest import write
 _NO_CACHE = ("-q", "-p", "no:cacheprovider")
 
 
+def test_cached_ast_remains_unchanged_across_mutants() -> None:
+    import ast
+
+    source = "def add(a, b):\n    return a + b\n"
+    specs, _, _ = collect_mutants(source, "calc.py")
+    original_tree = ast.parse(source, filename="calc.py")
+    original_dump = ast.dump(original_tree)
+    assert len(specs) >= 2
+    for spec in specs:
+        mutated = apply_mutant(source, spec, original_tree=original_tree)
+        assert mutated is not None
+        assert ast.dump(original_tree) == original_dump
+        assert ast.dump(ast.parse(mutated)) != original_dump
+
+
 def _operator_source() -> str:
     return (
         "def logic(a, b, flag=True):\n"
@@ -212,6 +227,96 @@ def test_run_mutation_kills_mutants_and_never_modifies_original(tmp_path: Path) 
     assert payload["score"] == 100.0
     assert "killed + survived" in payload["score_definition"]
     assert json.loads(json.dumps(payload))["results"][0]["status"] == "killed"
+
+
+def test_run_mutation_reuses_original_ast(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ast
+
+    source = "def add(a, b):\n    return a + b\n"
+    write(tmp_path, "calc.py", source)
+    write(
+        tmp_path,
+        "test_calc.py",
+        "from calc import add\n\ndef test_add():\n    assert add(2, 3) == 5\n",
+    )
+    original_parse = ast.parse
+    original_parse_count = 0
+
+    def counting_parse(
+        source_text: str,
+        filename: str = "<unknown>",
+        mode: str = "exec",
+        **kwargs: object,
+    ) -> ast.AST:
+        nonlocal original_parse_count
+        if source_text == source and filename == "calc.py":
+            original_parse_count += 1
+        return original_parse(source_text, filename=filename, mode=mode, **kwargs)
+
+    monkeypatch.setattr(ast, "parse", counting_parse)
+    report = run_mutation(
+        LocalBackend(),
+        tmp_path,
+        files=("calc.py",),
+        max_mutants=10,
+        timeout_seconds=30.0,
+        trusted_local=True,
+        python_executable=sys.executable,
+        baseline_args=_NO_CACHE,
+    )
+    assert report.baseline_ok
+    assert report.counts["killed"] == 3
+    assert report.original_preserved
+    assert report.workspace_cleaned
+    assert original_parse_count == 2
+
+
+def test_run_mutation_recovers_from_cache_parse_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ast
+
+    source = "def add(a, b):\n    return a + b\n"
+    write(tmp_path, "calc.py", source)
+    write(
+        tmp_path,
+        "test_calc.py",
+        "from calc import add\n\ndef test_add():\n    assert add(2, 3) == 5\n",
+    )
+    original_parse = ast.parse
+    parse_count = 0
+
+    def failing_once(
+        source_text: str,
+        filename: str = "<unknown>",
+        mode: str = "exec",
+        **kwargs: object,
+    ) -> ast.AST:
+        nonlocal parse_count
+        if source_text == source and filename == "calc.py":
+            parse_count += 1
+            if parse_count == 2:
+                raise SyntaxError("simulated cache parse failure")
+        return original_parse(source_text, filename=filename, mode=mode, **kwargs)
+
+    monkeypatch.setattr(ast, "parse", failing_once)
+    report = run_mutation(
+        LocalBackend(),
+        tmp_path,
+        files=("calc.py",),
+        max_mutants=10,
+        timeout_seconds=30.0,
+        trusted_local=True,
+        python_executable=sys.executable,
+        baseline_args=_NO_CACHE,
+    )
+    assert report.baseline_ok
+    assert report.counts["killed"] == 3
+    assert report.original_preserved
+    assert report.workspace_cleaned
+    assert parse_count >= 3
 
 
 def test_run_mutation_score_uses_precise_denominator_and_budget_skips(
