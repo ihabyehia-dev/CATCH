@@ -344,6 +344,7 @@ def _evaluate_mutant(
     source: str,
     *,
     original_tree: ast.AST | None = None,
+    original_ast_dump: str | None = None,
     run_budget: ExecutionBudget,
     trusted_local: bool,
     python_executable: str,
@@ -377,7 +378,9 @@ def _evaluate_mutant(
         return _Outcome(
             MutantStatus.INVALID, "mutated source failed syntax validation", None, True
         )
-    if ast.dump(original_tree) == ast.dump(mutated_tree):
+    if (
+        original_ast_dump if original_ast_dump is not None else ast.dump(original_tree)
+    ) == ast.dump(mutated_tree):
         return _Outcome(
             MutantStatus.INVALID,
             "mutation produced no semantic AST change",
@@ -724,6 +727,7 @@ def run_mutation(
             selection_reasons=tuple(selection_reasons),
         )
     original_trees: dict[str, ast.AST] = {}
+    original_ast_dumps: dict[str, str] = {}
     evaluated = collected[:max_mutants]
     skipped_after_budget = collected[max_mutants:]
     results: list[MutantResult] = []
@@ -738,9 +742,9 @@ def run_mutation(
             with contextlib.suppress(
                 SyntaxError, ValueError, TypeError, RecursionError
             ):
-                original_trees[spec.file] = ast.parse(
-                    sources[spec.file], filename=spec.file
-                )
+                tree = ast.parse(sources[spec.file], filename=spec.file)
+                original_trees[spec.file] = tree
+                original_ast_dumps[spec.file] = ast.dump(tree)
 
     def evaluate(spec: MutantSpec) -> _Outcome:
         return _evaluate_mutant(
@@ -749,6 +753,7 @@ def run_mutation(
             spec,
             sources[spec.file],
             original_tree=original_trees.get(spec.file),
+            original_ast_dump=original_ast_dumps.get(spec.file),
             run_budget=run_budget,
             trusted_local=trusted_local,
             python_executable=python_executable,
