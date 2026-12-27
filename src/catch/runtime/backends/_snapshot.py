@@ -167,9 +167,9 @@ def is_authorized_snapshot(capability: SnapshotCapability, root: Path) -> bool:
         return (
             expected is not None
             and not root.is_symlink()
-            and root.resolve(strict=True) == expected
-            and root == expected
+            and not root.is_junction()
             and root.is_dir()
+            and root.samefile(expected)
         )
     except (OSError, RuntimeError, ValueError, TypeError):
         return False

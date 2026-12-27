@@ -656,8 +656,9 @@ def test_pytest_adapter_routes_only_live_capability(
 
     monkeypatch.setattr(backend, "_execute_snapshot", execute_snapshot)
     with authorized_workspace_snapshot(tmp_path) as (snapshot, capability):
+        resolved_snapshot = snapshot.resolve()
         run_pytest(backend, snapshot, snapshot_capability=capability)
-        assert observed == [snapshot]
+        assert observed == [resolved_snapshot]
     result = run_pytest(backend, snapshot, snapshot_capability=capability)
     assert result.execution.outcome == ExecutionOutcome.POLICY_VIOLATION
-    assert observed == [snapshot]
+    assert observed == [resolved_snapshot]
