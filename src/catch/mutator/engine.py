@@ -21,8 +21,10 @@ from catch.lens.discovery import validate_root
 from catch.mutator.operators import MutantSpec, apply_mutant, collect_mutants
 from catch.runtime.backends._snapshot import SnapshotError, workspace_snapshot
 from catch.runtime.backends.base import ExecutionBackend
+from catch.runtime.backends.local import LocalBackend
 from catch.runtime.enums import ExecutionOutcome
 from catch.runtime.models import ExecutionBudget
+from catch.selection.mutation import select_mutation_tests
 from catch.testing.pytest_adapter import run_pytest
 
 MUTATOR_SCHEMA_VERSION = 1
@@ -97,6 +99,10 @@ class MutationReport:
     max_mutants: int = 25
     max_per_file: int = 10
     timeout_seconds: float = 60.0
+    selection_mode: str = "full"
+    selected_mutants: int = 0
+    fallback_mutants: int = 0
+    selection_reasons: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -122,6 +128,12 @@ class MutationReport:
                 "timeout_seconds": self.timeout_seconds,
             },
             "error": self.error,
+            "selection": {
+                "mode": self.selection_mode,
+                "selected_mutants": self.selected_mutants,
+                "fallback_mutants": self.fallback_mutants,
+                "reasons": list(self.selection_reasons),
+            },
             "results": [result.to_dict() for result in self.results],
         }
 
@@ -173,6 +185,9 @@ class _Outcome:
     detail: str
     tests: dict[str, int] | None
     cleaned: bool
+    selected: bool = False
+    fell_back: bool = False
+    fallback_reason: str = ""
 
 
 def _classify_pytest_result(
@@ -225,6 +240,7 @@ def _evaluate_mutant(
     trusted_local: bool,
     python_executable: str,
     mutation_args: tuple[str, ...],
+    selection_baseline_nodes: tuple[str, ...],
     snapshot_bytes: int,
     snapshot_entries: int,
 ) -> _Outcome:
@@ -280,14 +296,52 @@ def _evaluate_mutant(
                 )
             with target.open("w", encoding="utf-8", newline="") as stream:
                 stream.write(mutated)
+            selected_args = mutation_args
+            selected_nodes: tuple[str, ...] = ()
+            fell_back = False
+            fallback_reason = ""
+            if selection_baseline_nodes:
+                decision = select_mutation_tests(
+                    workspace, spec.file, baseline_nodes=selection_baseline_nodes
+                )
+                if decision.optimized:
+                    selected_nodes = decision.selected
+                    selected_args = (*mutation_args, *selected_nodes)
+                else:
+                    fell_back = True
+                    fallback_reason = "; ".join(decision.reasons)
             result = run_pytest(
                 backend,
                 workspace,
-                args=mutation_args,
+                args=selected_args,
                 budget=run_budget,
                 trusted_local=trusted_local,
                 python_executable=python_executable,
+                isolated_pytest=bool(selection_baseline_nodes),
             )
+            # An incomplete or unexpected selected collection is not evidence of
+            # mutant failure. Rerun the full suite in the same snapshot.
+            if selected_nodes and (
+                not result.report_complete
+                or result.execution.outcome
+                not in (ExecutionOutcome.SUCCESS, ExecutionOutcome.FAILED)
+                or len(result.tests) != len(selected_nodes)
+                or {test.nodeid for test in result.tests} != set(selected_nodes)
+            ):
+                result = run_pytest(
+                    backend,
+                    workspace,
+                    args=mutation_args,
+                    budget=run_budget,
+                    trusted_local=trusted_local,
+                    python_executable=python_executable,
+                    isolated_pytest=True,
+                )
+                selected_nodes = ()
+                fell_back = True
+                fallback_reason = (
+                    "selected pytest collection was incomplete or unexpected"
+                )
             counts = result.counts
             failing_ids = tuple(
                 test.nodeid
@@ -301,7 +355,15 @@ def _evaluate_mutant(
                 counts=counts,
                 failing_ids=failing_ids,
             )
-            outcome = _Outcome(status, detail[:500], test_counts, True)
+            outcome = _Outcome(
+                status,
+                detail[:500],
+                test_counts,
+                True,
+                selected=bool(selected_nodes),
+                fell_back=fell_back,
+                fallback_reason=fallback_reason,
+            )
     except (SnapshotError, OSError, ValueError) as exc:
         outcome = _Outcome(
             MutantStatus.EXECUTION_ERROR,
@@ -329,6 +391,7 @@ def run_mutation(
     baseline_args: tuple[str, ...] = ("-q",),
     budget: ExecutionBudget | None = None,
     extra_args: tuple[str, ...] = (),
+    select_tests: bool = False,
 ) -> MutationReport:
     """Run bounded mutation testing in disposable snapshots; never edits source."""
     resolved = validate_root(root)
@@ -351,6 +414,48 @@ def run_mutation(
     snapshot_entries = (budget or ExecutionBudget()).max_snapshot_entries
     mutation_args = (*baseline_args, *extra_args)
     targets = _target_files(resolved, files)
+    # Mutation selection is opt-in and limited to audited pure-test projects.
+    # Never infer safety from coverage, backend names, or user-supplied pytest flags.
+    selection_requested = (
+        select_tests
+        and isinstance(backend, LocalBackend)
+        and type(backend) is LocalBackend
+        and trusted_local
+        and not extra_args
+        and baseline_args
+        in (
+            ("-q",),
+            ("-q", "-p", "no:cacheprovider"),
+            ("-q", "-p", "no:cacheprovider", "-o", "pythonpath=src"),
+        )
+        and bool(targets)
+        and all(path.startswith("src/") for path in targets)
+    )
+    isolation_args = (
+        (
+            "-p",
+            "no:cacheprovider",
+            "--noconftest",
+            "-o",
+            "addopts=",
+            "-o",
+            "pythonpath=",
+        )
+        if selection_requested
+        else ()
+    )
+    # The audit is necessary before opting into isolated pytest execution.
+    # A per-mutant re-audit below can still force a full-suite fallback.
+    if selection_requested:
+        from catch.selection.contract import audit_pure_test_contract
+        from catch.selection.mutation import _workspace_is_restricted
+
+        selection_requested = (
+            _workspace_is_restricted(resolved)
+            and audit_pure_test_contract(resolved).eligible
+        )
+    if not selection_requested:
+        isolation_args = ()
     if len(targets) > max_files:
         targets = targets[:max_files]
     before = {path: _file_digest(resolved / path) for path in targets}
@@ -379,22 +484,61 @@ def run_mutation(
             truncated_sites += 1
         sources[relative] = text
         collected.extend(specs[:max_per_file])
-    baseline_result = run_pytest(
-        backend,
-        resolved,
-        args=baseline_args,
-        budget=run_budget,
-        trusted_local=trusted_local,
-        python_executable=python_executable,
-    )
+    selection_reasons: list[str] = []
+    if select_tests and not selection_requested:
+        selection_reasons.append("project or pytest options not eligible for selection")
+
+    def run_baseline(*, isolated: bool) -> Any:
+        return run_pytest(
+            backend,
+            resolved,
+            args=(*baseline_args, *isolation_args) if isolated else baseline_args,
+            budget=run_budget,
+            trusted_local=trusted_local,
+            python_executable=python_executable,
+            isolated_pytest=isolated,
+        )
+
+    def is_passing_baseline(result: Any) -> bool:
+        counts = result.counts
+        return (
+            result.report_complete
+            and result.execution.outcome is ExecutionOutcome.SUCCESS
+            and counts.get("failed", 0) == 0
+            and counts.get("error", 0) == 0
+            and counts.get("passed", 0) + counts.get("skipped", 0) > 0
+        )
+
+    baseline_result = run_baseline(isolated=selection_requested)
+    selection_baseline_nodes: tuple[str, ...] = ()
+    if selection_requested:
+        isolated_valid = is_passing_baseline(baseline_result)
+        if isolated_valid:
+            from catch.selection.contract import audit_pure_test_contract
+
+            nodes = tuple(test.nodeid for test in baseline_result.tests)
+            audited = {
+                node for node, _ in audit_pure_test_contract(resolved).test_sources
+            }
+            isolated_valid = (
+                bool(nodes)
+                and all(test.outcome == "passed" for test in baseline_result.tests)
+                and len(nodes) == len(set(nodes))
+                and set(nodes) == audited
+            )
+            if isolated_valid:
+                selection_baseline_nodes = nodes
+        if not isolated_valid:
+            # The isolated baseline is not proof of correctness. Run the
+            # ordinary baseline and all mutants with original pytest settings.
+            selection_reasons.append(
+                "isolated baseline failed or did not match audited collection"
+            )
+            baseline_result = run_baseline(isolated=False)
+            selection_requested = False
+
     baseline_counts = baseline_result.counts
-    baseline_ok = (
-        baseline_result.report_complete
-        and baseline_result.execution.outcome is ExecutionOutcome.SUCCESS
-        and baseline_counts.get("failed", 0) == 0
-        and baseline_counts.get("error", 0) == 0
-        and baseline_counts.get("passed", 0) + baseline_counts.get("skipped", 0) > 0
-    )
+    baseline_ok = is_passing_baseline(baseline_result)
     baseline_payload: dict[str, Any] = {
         "outcome": baseline_result.execution.outcome.value,
         "report_complete": baseline_result.report_complete,
@@ -423,12 +567,16 @@ def run_mutation(
             max_mutants=max_mutants,
             max_per_file=max_per_file,
             timeout_seconds=timeout_seconds,
+            selection_mode="fallback" if select_tests else "full",
+            selection_reasons=tuple(selection_reasons),
         )
     original_trees: dict[str, ast.AST] = {}
     evaluated = collected[:max_mutants]
     skipped_after_budget = collected[max_mutants:]
     results: list[MutantResult] = []
     workspace_cleaned = True
+    selected_mutants = 0
+    fallback_mutants = 0
     for spec in evaluated:
         if spec.file not in original_trees:
             with contextlib.suppress(
@@ -446,11 +594,18 @@ def run_mutation(
             run_budget=run_budget,
             trusted_local=trusted_local,
             python_executable=python_executable,
-            mutation_args=mutation_args,
+            mutation_args=(*mutation_args, *isolation_args)
+            if selection_baseline_nodes
+            else mutation_args,
+            selection_baseline_nodes=selection_baseline_nodes,
             snapshot_bytes=snapshot_bytes,
             snapshot_entries=snapshot_entries,
         )
         workspace_cleaned = workspace_cleaned and outcome.cleaned
+        selected_mutants += int(outcome.selected)
+        fallback_mutants += int(outcome.fell_back)
+        if outcome.fallback_reason:
+            selection_reasons.append(outcome.fallback_reason)
         results.append(_result_for(spec, outcome.status, outcome.detail, outcome.tests))
     for spec in skipped_after_budget[:_MAX_SKIPPED_RECORDS]:
         results.append(
@@ -492,4 +647,10 @@ def run_mutation(
         max_mutants=max_mutants,
         max_per_file=max_per_file,
         timeout_seconds=timeout_seconds,
+        selection_mode=(
+            "optimized" if selected_mutants else "fallback" if select_tests else "full"
+        ),
+        selected_mutants=selected_mutants,
+        fallback_mutants=fallback_mutants,
+        selection_reasons=tuple(sorted(set(selection_reasons))),
     )

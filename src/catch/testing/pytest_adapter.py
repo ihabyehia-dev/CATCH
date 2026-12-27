@@ -173,6 +173,7 @@ def run_pytest(
     budget: ExecutionBudget | None = None,
     trusted_local: bool = False,
     python_executable: str = "python",
+    isolated_pytest: bool = False,
 ) -> PytestResult:
     """Run pytest via an existing backend and collect per-test outcomes.
 
@@ -188,6 +189,7 @@ def run_pytest(
         argv=(python_executable, "-c", bootstrap, *args),
         budget=budget or ExecutionBudget(max_output_bytes=8_388_608),
         trusted_local=trusted_local,
+        isolated_pytest=isolated_pytest,
     )
     execution = backend.execute(request)
     if execution.output_truncated:

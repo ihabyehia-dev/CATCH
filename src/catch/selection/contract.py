@@ -59,12 +59,16 @@ def audit_pure_test_contract(root: Path) -> ContractAudit:
             if (
                 not isinstance(statement, ast.FunctionDef)
                 or statement.decorator_list
+                or statement.args.posonlyargs
                 or statement.args.args
                 or statement.args.kwonlyargs
                 or statement.args.vararg
                 or statement.args.kwarg
                 or statement.args.defaults
                 or statement.args.kw_defaults
+                or statement.returns is not None
+                or statement.type_comment is not None
+                or statement.type_params
                 or len(statement.body) != 1
                 or not isinstance(statement.body[0], ast.Return)
                 or not isinstance(statement.body[0].value, ast.Constant)
@@ -101,11 +105,16 @@ def audit_pure_test_contract(root: Path) -> ContractAudit:
             not isinstance(fn, ast.FunctionDef)
             or not fn.name.startswith("test_")
             or fn.decorator_list
+            or fn.args.posonlyargs
             or fn.args.args
             or fn.args.kwonlyargs
             or fn.args.vararg
             or fn.args.kwarg
             or fn.args.defaults
+            or fn.args.kw_defaults
+            or fn.returns is not None
+            or fn.type_comment is not None
+            or fn.type_params
             or len(fn.body) != 1
             or not isinstance(fn.body[0], ast.Assert)
         ):
