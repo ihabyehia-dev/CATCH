@@ -63,6 +63,7 @@ class MutantResult:
     status: MutantStatus
     detail: str = ""
     tests: dict[str, int] | None = None
+    reused_baseline_tests: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -77,6 +78,7 @@ class MutantResult:
             "status": self.status.value,
             "detail": self.detail,
             "tests": self.tests,
+            "reused_baseline_tests": self.reused_baseline_tests,
         }
 
 
@@ -103,6 +105,7 @@ class MutationReport:
     selected_mutants: int = 0
     fallback_mutants: int = 0
     selection_reasons: tuple[str, ...] = ()
+    reused_baseline_tests: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -133,6 +136,7 @@ class MutationReport:
                 "selected_mutants": self.selected_mutants,
                 "fallback_mutants": self.fallback_mutants,
                 "reasons": list(self.selection_reasons),
+                "reused_baseline_tests": self.reused_baseline_tests,
             },
             "results": [result.to_dict() for result in self.results],
         }
@@ -163,6 +167,7 @@ def _result_for(
     status: MutantStatus,
     detail: str = "",
     tests: dict[str, int] | None = None,
+    reused_baseline_tests: int = 0,
 ) -> MutantResult:
     return MutantResult(
         id=spec.id,
@@ -176,6 +181,7 @@ def _result_for(
         status=status,
         detail=detail,
         tests=tests,
+        reused_baseline_tests=reused_baseline_tests,
     )
 
 
@@ -188,6 +194,7 @@ class _Outcome:
     selected: bool = False
     fell_back: bool = False
     fallback_reason: str = ""
+    reused_baseline_tests: int = 0
 
 
 def _classify_pytest_result(
@@ -229,6 +236,99 @@ def _classify_pytest_result(
     )
 
 
+def _baseline_reusable_for_unobserved_function(
+    root: Path,
+    file: str,
+    original_tree: ast.AST,
+    mutated_tree: ast.AST,
+    baseline_nodes: tuple[str, ...],
+) -> bool:
+    """Prove that a changed literal-return function is never called by audited tests.
+
+    This deliberately tiny proof applies only to the isolated pure-test contract.
+    A changed module definition, imported function, or ambiguous AST fails closed.
+    """
+    if (
+        not baseline_nodes
+        or not isinstance(original_tree, ast.Module)
+        or not isinstance(mutated_tree, ast.Module)
+    ):
+        return False
+    from catch.selection.contract import audit_pure_test_contract
+    from catch.selection.mutation import _workspace_is_restricted
+
+    if not _workspace_is_restricted(root):
+        return False
+    audit = audit_pure_test_contract(root)
+    if not audit.eligible or set(baseline_nodes) != {
+        node for node, _ in audit.test_sources
+    }:
+        return False
+    before = original_tree.body
+    after = mutated_tree.body
+    if len(before) != len(after):
+        return False
+    changed = [
+        (left, right)
+        for left, right in zip(before, after, strict=True)
+        if ast.dump(left) != ast.dump(right)
+    ]
+    if len(changed) != 1:
+        return False
+    old_fn, new_fn = changed[0]
+    if not isinstance(old_fn, ast.FunctionDef) or not isinstance(
+        new_fn, ast.FunctionDef
+    ):
+        return False
+    if old_fn.name != new_fn.name:
+        return False
+    # Only the literal return expression may differ. Everything else,
+    # including function signatures, must remain byte-for-byte AST equivalent.
+    if len(old_fn.body) != 1 or len(new_fn.body) != 1:
+        return False
+    if not isinstance(old_fn.body[0], ast.Return) or not isinstance(
+        new_fn.body[0], ast.Return
+    ):
+        return False
+    if not isinstance(old_fn.body[0].value, ast.Constant) or not isinstance(
+        new_fn.body[0].value, ast.Constant
+    ):
+        return False
+    old_copy = ast.FunctionDef(
+        name=old_fn.name,
+        args=old_fn.args,
+        body=[ast.Return(value=ast.Constant(value=None))],
+        decorator_list=old_fn.decorator_list,
+        returns=old_fn.returns,
+        type_comment=old_fn.type_comment,
+        type_params=old_fn.type_params,
+    )
+    new_copy = ast.FunctionDef(
+        name=new_fn.name,
+        args=new_fn.args,
+        body=[ast.Return(value=ast.Constant(value=None))],
+        decorator_list=new_fn.decorator_list,
+        returns=new_fn.returns,
+        type_comment=new_fn.type_comment,
+        type_params=new_fn.type_params,
+    )
+    if ast.dump(old_copy) != ast.dump(new_copy):
+        return False
+    # The contract permits only a single direct import and call per test.
+    # If any test imports the changed function, the mutant must be executed.
+    for node, source in audit.test_sources:
+        if source != file:
+            continue
+        test_path = root / node.split("::", 1)[0]
+        test_tree = ast.parse(test_path.read_text(encoding="utf-8"))
+        import_node = test_tree.body[0]
+        if not isinstance(import_node, ast.ImportFrom) or len(import_node.names) != 1:
+            return False
+        if import_node.names[0].name == old_fn.name:
+            return False
+    return True
+
+
 def _evaluate_mutant(
     backend: ExecutionBackend,
     root: Path,
@@ -241,6 +341,7 @@ def _evaluate_mutant(
     python_executable: str,
     mutation_args: tuple[str, ...],
     selection_baseline_nodes: tuple[str, ...],
+    baseline_passed_nodes: frozenset[str],
     snapshot_bytes: int,
     snapshot_entries: int,
 ) -> _Outcome:
@@ -274,6 +375,20 @@ def _evaluate_mutant(
             "mutation produced no semantic AST change",
             None,
             True,
+        )
+    # Reuse a verified all-passing baseline without starting pytest when
+    # the *only* changed function is provably unobserved by every audited test.
+    # This is a real execution saving beyond PR 4's per-module selection.
+    if baseline_passed_nodes and _baseline_reusable_for_unobserved_function(
+        root, spec.file, original_tree, mutated_tree, selection_baseline_nodes
+    ):
+        return _Outcome(
+            MutantStatus.SURVIVED,
+            "unchanged passing baseline reused; changed function is unobserved",
+            {"passed": 0, "failed": 0, "error": 0, "skipped": 0},
+            True,
+            selected=True,
+            reused_baseline_tests=len(baseline_passed_nodes),
         )
     workspace_path: Path | None = None
     cleaned = True
@@ -355,6 +470,27 @@ def _evaluate_mutant(
                 counts=counts,
                 failing_ids=failing_ids,
             )
+            # Only reuse results from a verified all-passing isolated baseline.
+            # Reused tests are not counted as executed; they remain explicitly
+            # separate from the actual pytest result and mutation classification.
+            reused_count = 0
+            if selected_nodes and result.report_complete:
+                excluded = baseline_passed_nodes.difference(selected_nodes)
+                if (
+                    set(selection_baseline_nodes) == baseline_passed_nodes
+                    and all(test.outcome == "passed" for test in result.tests)
+                    and set(selected_nodes) == {test.nodeid for test in result.tests}
+                ):
+                    reused_count = len(excluded)
+                elif (
+                    set(selection_baseline_nodes) == baseline_passed_nodes
+                    and set(selected_nodes) == {test.nodeid for test in result.tests}
+                    and result.execution.outcome
+                    in (ExecutionOutcome.SUCCESS, ExecutionOutcome.FAILED)
+                ):
+                    # A selected failure still kills the mutant; excluded tests
+                    # have unchanged passing baseline results under the audit.
+                    reused_count = len(excluded)
             outcome = _Outcome(
                 status,
                 detail[:500],
@@ -363,6 +499,7 @@ def _evaluate_mutant(
                 selected=bool(selected_nodes),
                 fell_back=fell_back,
                 fallback_reason=fallback_reason,
+                reused_baseline_tests=reused_count,
             )
     except (SnapshotError, OSError, ValueError) as exc:
         outcome = _Outcome(
@@ -511,6 +648,7 @@ def run_mutation(
 
     baseline_result = run_baseline(isolated=selection_requested)
     selection_baseline_nodes: tuple[str, ...] = ()
+    baseline_passed_nodes: frozenset[str] = frozenset()
     if selection_requested:
         isolated_valid = is_passing_baseline(baseline_result)
         if isolated_valid:
@@ -528,6 +666,7 @@ def run_mutation(
             )
             if isolated_valid:
                 selection_baseline_nodes = nodes
+                baseline_passed_nodes = frozenset(nodes)
         if not isolated_valid:
             # The isolated baseline is not proof of correctness. Run the
             # ordinary baseline and all mutants with original pytest settings.
@@ -577,6 +716,7 @@ def run_mutation(
     workspace_cleaned = True
     selected_mutants = 0
     fallback_mutants = 0
+    reused_baseline_tests = 0
     for spec in evaluated:
         if spec.file not in original_trees:
             with contextlib.suppress(
@@ -598,15 +738,25 @@ def run_mutation(
             if selection_baseline_nodes
             else mutation_args,
             selection_baseline_nodes=selection_baseline_nodes,
+            baseline_passed_nodes=baseline_passed_nodes,
             snapshot_bytes=snapshot_bytes,
             snapshot_entries=snapshot_entries,
         )
         workspace_cleaned = workspace_cleaned and outcome.cleaned
         selected_mutants += int(outcome.selected)
         fallback_mutants += int(outcome.fell_back)
+        reused_baseline_tests += outcome.reused_baseline_tests
         if outcome.fallback_reason:
             selection_reasons.append(outcome.fallback_reason)
-        results.append(_result_for(spec, outcome.status, outcome.detail, outcome.tests))
+        results.append(
+            _result_for(
+                spec,
+                outcome.status,
+                outcome.detail,
+                outcome.tests,
+                outcome.reused_baseline_tests,
+            )
+        )
     for spec in skipped_after_budget[:_MAX_SKIPPED_RECORDS]:
         results.append(
             _result_for(
@@ -653,4 +803,5 @@ def run_mutation(
         selected_mutants=selected_mutants,
         fallback_mutants=fallback_mutants,
         selection_reasons=tuple(sorted(set(selection_reasons))),
+        reused_baseline_tests=reused_baseline_tests,
     )
