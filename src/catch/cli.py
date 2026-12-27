@@ -241,6 +241,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="repository-relative source file (repeatable)",
     )
     mutate.add_argument("--max-mutants", type=int, default=25)
+    mutate.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="parallel mutation workers (1-16; default: 1)",
+    )
     mutate.add_argument("--max-per-file", type=int, default=10)
     mutate.add_argument(
         "--timeout", type=float, default=60.0, help="per-mutant timeout seconds"
@@ -713,6 +719,7 @@ def _handle_mutate(args: argparse.Namespace) -> int:
             root,
             files=tuple(args.file) if args.file else None,
             max_mutants=args.max_mutants,
+            workers=args.workers,
             max_per_file=args.max_per_file,
             timeout_seconds=args.timeout,
             trusted_local=bool(args.trust_local),

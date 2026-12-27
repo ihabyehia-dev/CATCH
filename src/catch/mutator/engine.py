@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import hashlib
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
@@ -35,6 +36,7 @@ MUTATOR_SCHEMA_VERSION = 1
 _MAX_COLLECTED_SITES = 1000
 _MAX_SKIPPED_RECORDS = 200
 _DEFAULT_MAX_FILES = 50
+_MAX_WORKERS = 16
 
 SCORE_DEFINITION = (
     "mutation_score = 100 * killed / (killed + survived); invalid, timed-out, "
@@ -110,6 +112,7 @@ class MutationReport:
     fallback_mutants: int = 0
     selection_reasons: tuple[str, ...] = ()
     reused_baseline_tests: int = 0
+    workers: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -133,6 +136,7 @@ class MutationReport:
                 "max_mutants": self.max_mutants,
                 "max_per_file": self.max_per_file,
                 "timeout_seconds": self.timeout_seconds,
+                "workers": self.workers,
             },
             "error": self.error,
             "selection": {
@@ -535,6 +539,7 @@ def run_mutation(
     budget: ExecutionBudget | None = None,
     extra_args: tuple[str, ...] = (),
     select_tests: bool = False,
+    workers: int = 1,
 ) -> MutationReport:
     """Run bounded mutation testing in disposable snapshots; never edits source."""
     resolved = validate_root(root)
@@ -544,6 +549,8 @@ def run_mutation(
         )
     if max_mutants < 1 or max_per_file < 1 or max_files < 1:
         raise ValueError("Mutation budgets must be positive")
+    if type(workers) is not int or not 1 <= workers <= _MAX_WORKERS:
+        raise ValueError("workers must be an integer between 1 and 16")
     if timeout_seconds <= 0:
         raise ValueError("Mutation timeout must be positive")
     if any("\x00" in arg for arg in (*baseline_args, *extra_args)):
@@ -712,6 +719,7 @@ def run_mutation(
             max_mutants=max_mutants,
             max_per_file=max_per_file,
             timeout_seconds=timeout_seconds,
+            workers=workers,
             selection_mode="fallback" if select_tests else "full",
             selection_reasons=tuple(selection_reasons),
         )
@@ -723,6 +731,8 @@ def run_mutation(
     selected_mutants = 0
     fallback_mutants = 0
     reused_baseline_tests = 0
+    # Parse each original module once on the coordinator thread. Mutations
+    # deepcopy the cached AST; worker threads never modify shared AST objects.
     for spec in evaluated:
         if spec.file not in original_trees:
             with contextlib.suppress(
@@ -731,7 +741,9 @@ def run_mutation(
                 original_trees[spec.file] = ast.parse(
                     sources[spec.file], filename=spec.file
                 )
-        outcome = _evaluate_mutant(
+
+    def evaluate(spec: MutantSpec) -> _Outcome:
+        return _evaluate_mutant(
             backend,
             resolved,
             spec,
@@ -748,6 +760,10 @@ def run_mutation(
             snapshot_bytes=snapshot_bytes,
             snapshot_entries=snapshot_entries,
         )
+
+    def record(spec: MutantSpec, outcome: _Outcome) -> None:
+        nonlocal workspace_cleaned, selected_mutants, fallback_mutants
+        nonlocal reused_baseline_tests
         workspace_cleaned = workspace_cleaned and outcome.cleaned
         selected_mutants += int(outcome.selected)
         fallback_mutants += int(outcome.fell_back)
@@ -763,6 +779,48 @@ def run_mutation(
                 outcome.reused_baseline_tests,
             )
         )
+
+    if workers == 1:
+        for spec in evaluated:
+            record(spec, evaluate(spec))
+    else:
+        # Replenish completed slots immediately, even if an earlier candidate
+        # is slow. Only `workers` futures may be outstanding at any moment.
+        # Results are recorded by original candidate index, not completion order.
+        completed: dict[int, _Outcome] = {}
+        candidate_iter = enumerate(evaluated)
+        with ThreadPoolExecutor(
+            max_workers=workers, thread_name_prefix="catch-mutant"
+        ) as pool:
+            pending: dict[Future[_Outcome], int] = {}
+
+            def submit_next() -> bool:
+                try:
+                    index, spec = next(candidate_iter)
+                except StopIteration:
+                    return False
+                pending[pool.submit(evaluate, spec)] = index
+                return True
+
+            for _ in range(min(workers, len(evaluated))):
+                submit_next()
+            try:
+                while pending:
+                    finished, _ = wait(tuple(pending), return_when=FIRST_COMPLETED)
+                    for future in finished:
+                        index = pending.pop(future)
+                        completed[index] = future.result()
+                    for _ in finished:
+                        submit_next()
+            except BaseException:
+                # Running tasks finish inside the executor context so their
+                # snapshot context managers can release temporary workspaces.
+                # Do not start additional mutants after a worker failure.
+                for future in pending:
+                    future.cancel()
+                raise
+        for index, spec in enumerate(evaluated):
+            record(spec, completed[index])
     for spec in skipped_after_budget[:_MAX_SKIPPED_RECORDS]:
         results.append(
             _result_for(
@@ -803,6 +861,7 @@ def run_mutation(
         max_mutants=max_mutants,
         max_per_file=max_per_file,
         timeout_seconds=timeout_seconds,
+        workers=workers,
         selection_mode=(
             "optimized" if selected_mutants else "fallback" if select_tests else "full"
         ),
