@@ -8,7 +8,12 @@ from pathlib import Path
 from tempfile import TemporaryFile
 from typing import IO
 
-from catch.runtime.backends._snapshot import SnapshotError, workspace_snapshot
+from catch.runtime.backends._snapshot import (
+    SnapshotCapability,
+    SnapshotError,
+    is_authorized_snapshot,
+    workspace_snapshot,
+)
 from catch.runtime.backends._support import controlled_environment
 from catch.runtime.backends.local import LocalBackend
 from catch.runtime.enums import ExecutionOutcome
@@ -340,6 +345,28 @@ class DockerBackend:
             )
         assert result is not None
         return result
+
+    def _execute_prepared_snapshot(
+        self, request: ExecutionRequest, capability: SnapshotCapability
+    ) -> ExecutionResult:
+        """Execute an engine-owned, already isolated snapshot without recopying.
+
+        Only the mutation engine's private snapshot workflow may call this.
+        Public execute() continues to create and validate its own snapshot.
+        """
+        if not self.is_available():
+            return ExecutionResult(
+                outcome=ExecutionOutcome.BACKEND_UNAVAILABLE,
+                backend=self.name,
+                stderr="Docker engine unavailable.",
+            )
+        if not is_authorized_snapshot(capability, request.root):
+            return ExecutionResult(
+                outcome=ExecutionOutcome.POLICY_VIOLATION,
+                backend=self.name,
+                stderr="Unauthorized or expired prepared snapshot.",
+            )
+        return self._execute_snapshot(request, request.root.resolve())
 
     def execute(self, request: ExecutionRequest) -> ExecutionResult:
         if not self.is_available():

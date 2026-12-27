@@ -20,7 +20,10 @@ from catch.forge.generator import source_modules as discover_source_modules
 from catch.lens.discovery import validate_root
 from catch.mutator.cache import collect_mutants_incrementally
 from catch.mutator.operators import MutantSpec, apply_mutant
-from catch.runtime.backends._snapshot import SnapshotError, workspace_snapshot
+from catch.runtime.backends._snapshot import (
+    SnapshotError,
+    authorized_workspace_snapshot,
+)
 from catch.runtime.backends.base import ExecutionBackend
 from catch.runtime.backends.local import LocalBackend
 from catch.runtime.enums import ExecutionOutcome
@@ -394,9 +397,9 @@ def _evaluate_mutant(
     workspace_path: Path | None = None
     cleaned = True
     try:
-        with workspace_snapshot(
+        with authorized_workspace_snapshot(
             root, max_bytes=snapshot_bytes, max_entries=snapshot_entries
-        ) as workspace:
+        ) as (workspace, snapshot_capability):
             workspace_path = workspace
             target = workspace / spec.file
             if (
@@ -434,6 +437,7 @@ def _evaluate_mutant(
                 trusted_local=trusted_local,
                 python_executable=python_executable,
                 isolated_pytest=bool(selection_baseline_nodes),
+                snapshot_capability=snapshot_capability,
             )
             # An incomplete or unexpected selected collection is not evidence of
             # mutant failure. Rerun the full suite in the same snapshot.
@@ -452,6 +456,7 @@ def _evaluate_mutant(
                     trusted_local=trusted_local,
                     python_executable=python_executable,
                     isolated_pytest=True,
+                    snapshot_capability=snapshot_capability,
                 )
                 selected_nodes = ()
                 fell_back = True
