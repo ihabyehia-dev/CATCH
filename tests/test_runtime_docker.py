@@ -552,3 +552,112 @@ def test_docker_preparation_command_is_non_root(
     assert "--read-only" in command
     assert "--security-opt=no-new-privileges" in command
     assert "type=volume,source=catch-workspace-test,target=/workspace" in command
+
+
+def test_prepared_mutation_snapshot_avoids_second_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from catch.runtime.backends._snapshot import authorized_workspace_snapshot
+    from catch.runtime.enums import ExecutionOutcome
+    from catch.runtime.models import ExecutionBudget, ExecutionRequest, ExecutionResult
+
+    backend = DockerBackend()
+    monkeypatch.setattr(backend, "is_available", lambda: True)
+    calls: list[Path] = []
+
+    def execute_snapshot(request: ExecutionRequest, snapshot: Path) -> ExecutionResult:
+        calls.append(snapshot)
+        return ExecutionResult(outcome=ExecutionOutcome.SUCCESS, backend="docker")
+
+    monkeypatch.setattr(backend, "_execute_snapshot", execute_snapshot)
+    (tmp_path / "module.py").write_text("original")
+    with authorized_workspace_snapshot(tmp_path) as (snapshot, capability):
+        (snapshot / "module.py").write_text("mutant")
+        request = ExecutionRequest(
+            root=snapshot, argv=("python", "-V"), budget=ExecutionBudget()
+        )
+        result = backend._execute_prepared_snapshot(request, capability)
+        assert result.outcome == ExecutionOutcome.SUCCESS
+        assert calls == [snapshot.resolve()]
+        assert (tmp_path / "module.py").read_text() == "original"
+    assert not snapshot.exists()
+    assert (
+        backend._execute_prepared_snapshot(request, capability).outcome
+        == ExecutionOutcome.POLICY_VIOLATION
+    )
+
+
+def test_prepared_snapshot_rejects_forged_and_unrelated_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from catch.runtime.backends._snapshot import (
+        SnapshotCapability,
+        authorized_workspace_snapshot,
+    )
+    from catch.runtime.enums import ExecutionOutcome
+    from catch.runtime.models import ExecutionBudget, ExecutionRequest
+
+    backend = DockerBackend()
+    monkeypatch.setattr(backend, "is_available", lambda: True)
+    with authorized_workspace_snapshot(tmp_path) as (snapshot, capability):
+        for path, grant in (
+            (snapshot, SnapshotCapability()),
+            (tmp_path, capability),
+            (snapshot / "subdir", capability),
+        ):
+            request = ExecutionRequest(
+                root=path, argv=("python", "-V"), budget=ExecutionBudget()
+            )
+            result = backend._execute_prepared_snapshot(request, grant)
+            assert result.outcome == ExecutionOutcome.POLICY_VIOLATION
+
+
+def test_public_docker_execute_still_copies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from catch.runtime.enums import ExecutionOutcome
+    from catch.runtime.models import ExecutionBudget, ExecutionRequest, ExecutionResult
+
+    backend = DockerBackend()
+    monkeypatch.setattr(backend, "is_available", lambda: True)
+    snapshots: list[Path] = []
+
+    def execute_snapshot(request: ExecutionRequest, snapshot: Path) -> ExecutionResult:
+        snapshots.append(snapshot)
+        assert snapshot != tmp_path.resolve()
+        assert snapshot.is_dir()
+        return ExecutionResult(outcome=ExecutionOutcome.SUCCESS, backend="docker")
+
+    monkeypatch.setattr(backend, "_execute_snapshot", execute_snapshot)
+    request = ExecutionRequest(
+        root=tmp_path, argv=("python", "-V"), budget=ExecutionBudget()
+    )
+    result = backend.execute(request)
+    assert result.outcome == ExecutionOutcome.SUCCESS
+    assert len(snapshots) == 1
+    assert not snapshots[0].exists()
+
+
+def test_pytest_adapter_routes_only_live_capability(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from catch.runtime.backends._snapshot import authorized_workspace_snapshot
+    from catch.runtime.enums import ExecutionOutcome
+    from catch.runtime.models import ExecutionResult
+    from catch.testing.pytest_adapter import run_pytest
+
+    backend = DockerBackend()
+    monkeypatch.setattr(backend, "is_available", lambda: True)
+    observed: list[Path] = []
+
+    def execute_snapshot(request: object, snapshot: Path) -> ExecutionResult:
+        observed.append(snapshot)
+        return ExecutionResult(outcome=ExecutionOutcome.FAILED, backend="docker")
+
+    monkeypatch.setattr(backend, "_execute_snapshot", execute_snapshot)
+    with authorized_workspace_snapshot(tmp_path) as (snapshot, capability):
+        run_pytest(backend, snapshot, snapshot_capability=capability)
+        assert observed == [snapshot]
+    result = run_pytest(backend, snapshot, snapshot_capability=capability)
+    assert result.execution.outcome == ExecutionOutcome.POLICY_VIOLATION
+    assert observed == [snapshot]

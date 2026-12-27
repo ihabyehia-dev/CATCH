@@ -12,7 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from catch.runtime.backends._snapshot import SnapshotCapability
 from catch.runtime.backends.base import ExecutionBackend
+from catch.runtime.backends.docker import DockerBackend
 from catch.runtime.enums import ExecutionOutcome
 from catch.runtime.models import ExecutionBudget, ExecutionRequest, ExecutionResult
 
@@ -174,6 +176,7 @@ def run_pytest(
     trusted_local: bool = False,
     python_executable: str = "python",
     isolated_pytest: bool = False,
+    snapshot_capability: SnapshotCapability | None = None,
 ) -> PytestResult:
     """Run pytest via an existing backend and collect per-test outcomes.
 
@@ -191,7 +194,10 @@ def run_pytest(
         trusted_local=trusted_local,
         isolated_pytest=isolated_pytest,
     )
-    execution = backend.execute(request)
+    if snapshot_capability is not None and isinstance(backend, DockerBackend):
+        execution = backend._execute_prepared_snapshot(request, snapshot_capability)
+    else:
+        execution = backend.execute(request)
     if execution.output_truncated:
         return PytestResult(
             execution, error="Execution output truncated; report incomplete"

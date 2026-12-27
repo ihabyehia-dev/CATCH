@@ -135,3 +135,41 @@ def workspace_snapshot(
             raise SnapshotError("Unable to create workspace snapshot") from exc
 
         yield destination
+
+
+# Capabilities are identity-checked against a private live registry. Possession
+# alone is insufficient after the owning snapshot context exits.
+class SnapshotCapability:
+    __slots__ = ()
+
+
+_active_snapshots: dict[SnapshotCapability, Path] = {}
+
+
+@contextmanager
+def authorized_workspace_snapshot(
+    root: Path, *, max_bytes: int = 536870912, max_entries: int = 50000
+) -> Iterator[tuple[Path, SnapshotCapability]]:
+    """Create an engine-owned snapshot with a lifetime-bound execution grant."""
+    with workspace_snapshot(root, max_bytes=max_bytes, max_entries=max_entries) as path:
+        capability = SnapshotCapability()
+        _active_snapshots[capability] = path.resolve(strict=True)
+        try:
+            yield path, capability
+        finally:
+            _active_snapshots.pop(capability, None)
+
+
+def is_authorized_snapshot(capability: SnapshotCapability, root: Path) -> bool:
+    """Require the exact live capability and its original workspace root."""
+    try:
+        expected = _active_snapshots.get(capability)
+        return (
+            expected is not None
+            and not root.is_symlink()
+            and root.resolve(strict=True) == expected
+            and root == expected
+            and root.is_dir()
+        )
+    except (OSError, RuntimeError, ValueError, TypeError):
+        return False
