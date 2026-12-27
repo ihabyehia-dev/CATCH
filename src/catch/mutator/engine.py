@@ -18,7 +18,8 @@ from catch.forge.generator import (
 )
 from catch.forge.generator import source_modules as discover_source_modules
 from catch.lens.discovery import validate_root
-from catch.mutator.operators import MutantSpec, apply_mutant, collect_mutants
+from catch.mutator.cache import collect_mutants_incrementally
+from catch.mutator.operators import MutantSpec, apply_mutant
 from catch.runtime.backends._snapshot import SnapshotError, workspace_snapshot
 from catch.runtime.backends.base import ExecutionBackend
 from catch.runtime.backends.local import LocalBackend
@@ -606,7 +607,7 @@ def run_mutation(
             continue
         try:
             text = _read_source(resolved, relative, MAX_SOURCE_BYTES)
-            specs, truncated, unsupported = collect_mutants(
+            specs, truncated, unsupported = collect_mutants_incrementally(
                 text,
                 relative,
                 max_sites=min(
