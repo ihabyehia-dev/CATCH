@@ -323,9 +323,8 @@ def _evaluate_mutant(
             # mutant failure. Rerun the full suite in the same snapshot.
             if selected_nodes and (
                 not result.report_complete
-                or result.execution.outcome not in (
-                    ExecutionOutcome.SUCCESS, ExecutionOutcome.FAILED
-                )
+                or result.execution.outcome
+                not in (ExecutionOutcome.SUCCESS, ExecutionOutcome.FAILED)
                 or len(result.tests) != len(selected_nodes)
                 or {test.nodeid for test in result.tests} != set(selected_nodes)
             ):
@@ -340,7 +339,9 @@ def _evaluate_mutant(
                 )
                 selected_nodes = ()
                 fell_back = True
-                fallback_reason = "selected pytest collection was incomplete or unexpected"
+                fallback_reason = (
+                    "selected pytest collection was incomplete or unexpected"
+                )
             counts = result.counts
             failing_ids = tuple(
                 test.nodeid
@@ -421,7 +422,8 @@ def run_mutation(
         and type(backend) is LocalBackend
         and trusted_local
         and not extra_args
-        and baseline_args in (
+        and baseline_args
+        in (
             ("-q",),
             ("-q", "-p", "no:cacheprovider"),
             ("-q", "-p", "no:cacheprovider", "-o", "pythonpath=src"),
@@ -431,10 +433,16 @@ def run_mutation(
     )
     isolation_args = (
         (
-            "-p", "no:cacheprovider", "--noconftest",
-            "-o", "addopts=", "-o", "pythonpath=",
+            "-p",
+            "no:cacheprovider",
+            "--noconftest",
+            "-o",
+            "addopts=",
+            "-o",
+            "pythonpath=",
         )
-        if selection_requested else ()
+        if selection_requested
+        else ()
     )
     # The audit is necessary before opting into isolated pytest execution.
     # A per-mutant re-audit below can still force a full-suite fallback.
@@ -586,7 +594,9 @@ def run_mutation(
             run_budget=run_budget,
             trusted_local=trusted_local,
             python_executable=python_executable,
-            mutation_args=(*mutation_args, *isolation_args) if selection_baseline_nodes else mutation_args,
+            mutation_args=(*mutation_args, *isolation_args)
+            if selection_baseline_nodes
+            else mutation_args,
             selection_baseline_nodes=selection_baseline_nodes,
             snapshot_bytes=snapshot_bytes,
             snapshot_entries=snapshot_entries,
@@ -638,8 +648,7 @@ def run_mutation(
         max_per_file=max_per_file,
         timeout_seconds=timeout_seconds,
         selection_mode=(
-            "optimized" if selected_mutants
-            else "fallback" if select_tests else "full"
+            "optimized" if selected_mutants else "fallback" if select_tests else "full"
         ),
         selected_mutants=selected_mutants,
         fallback_mutants=fallback_mutants,

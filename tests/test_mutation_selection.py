@@ -1,4 +1,3 @@
-
 """Regression tests for mutation-aware test selection."""
 
 from __future__ import annotations
@@ -25,15 +24,11 @@ def _project(root: Path) -> None:
     )
 
     (tests / "test_alpha.py").write_text(
-        "from alpha import alpha\n\n"
-        "def test_alpha():\n"
-        "    assert alpha() == 1\n",
+        "from alpha import alpha\n\ndef test_alpha():\n    assert alpha() == 1\n",
         encoding="utf-8",
     )
     (tests / "test_beta.py").write_text(
-        "from beta import beta\n\n"
-        "def test_beta():\n"
-        "    assert beta() == 2\n",
+        "from beta import beta\n\ndef test_beta():\n    assert beta() == 2\n",
         encoding="utf-8",
     )
 

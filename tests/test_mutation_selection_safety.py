@@ -31,7 +31,8 @@ def _project(root: Path) -> None:
 
 def _run(root: Path, *, select: bool = True) -> engine.MutationReport:
     return engine.run_mutation(
-        LocalBackend(), root,
+        LocalBackend(),
+        root,
         files=("src/alpha.py",),
         max_mutants=2,
         trusted_local=True,
@@ -47,7 +48,10 @@ def _run(root: Path, *, select: bool = True) -> engine.MutationReport:
         ("src/alpha.py", "def alpha() -> __import__('os').getcwd():\n    return 1\n"),
         ("src/alpha.py", "def alpha(x, /):\n    return 1\n"),
         ("src/alpha.py", "def alpha() -> int:\n    return 1\n"),
-        ("tests/test_beta.py", "from beta import beta\n\ndef test_beta() -> __import__('os').getcwd():\n    assert beta() == 2\n"),
+        (
+            "tests/test_beta.py",
+            "from beta import beta\n\ndef test_beta() -> __import__('os').getcwd():\n    assert beta() == 2\n",
+        ),
     ],
 )
 def test_rejects_executable_or_unsupported_definitions(
@@ -71,7 +75,8 @@ def test_rejected_annotation_forces_full_suite(tmp_path: Path) -> None:
     assert report.selected_mutants == 0
     assert all(
         sum(item.tests.values()) == 2
-        for item in report.results if item.tests is not None
+        for item in report.results
+        if item.tests is not None
     )
 
 
@@ -110,7 +115,8 @@ def test_isolated_baseline_failure_retries_ordinary_full_suite(
     assert report.selection_reasons
     assert all(
         sum(item.tests.values()) == 2
-        for item in report.results if item.tests is not None
+        for item in report.results
+        if item.tests is not None
     )
 
 
@@ -122,7 +128,8 @@ def test_optimized_report_discloses_actual_selection(tmp_path: Path) -> None:
     assert report.selected_mutants > 0
     assert all(
         sum(item.tests.values()) == 1
-        for item in report.results if item.tests is not None
+        for item in report.results
+        if item.tests is not None
     )
     payload = report.to_dict()["selection"]
     assert payload["mode"] == "optimized"
@@ -156,8 +163,10 @@ def test_unexpected_selected_collection_reruns_full_suite(
                 ),
                 error="injected missing selected collection",
             )
-        if isinstance(root, Path) and root != tmp_path and not any(
-            "::test_alpha" in item for item in selected
+        if (
+            isinstance(root, Path)
+            and root != tmp_path
+            and not any("::test_alpha" in item for item in selected)
         ):
             ordinary_mutant_runs += 1
         return actual(*args, **kwargs)  # type: ignore[arg-type]

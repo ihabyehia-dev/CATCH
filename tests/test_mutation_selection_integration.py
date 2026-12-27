@@ -1,4 +1,3 @@
-
 """End-to-end regression tests for optional mutation-aware test selection."""
 
 from __future__ import annotations
@@ -24,15 +23,11 @@ def _project(root: Path) -> None:
         encoding="utf-8",
     )
     (root / "tests" / "test_alpha.py").write_text(
-        "from alpha import alpha\n\n"
-        "def test_alpha():\n"
-        "    assert alpha() == 1\n",
+        "from alpha import alpha\n\ndef test_alpha():\n    assert alpha() == 1\n",
         encoding="utf-8",
     )
     (root / "tests" / "test_beta.py").write_text(
-        "from beta import beta\n\n"
-        "def test_beta():\n"
-        "    assert beta() == 2\n",
+        "from beta import beta\n\ndef test_beta():\n    assert beta() == 2\n",
         encoding="utf-8",
     )
 
@@ -79,14 +74,10 @@ def test_selection_matches_full_suite_and_reduces_per_mutant_tests(
     ]
 
     full_test_counts = [
-        sum(item.tests.values())
-        for item in full.results
-        if item.tests is not None
+        sum(item.tests.values()) for item in full.results if item.tests is not None
     ]
     selected_test_counts = [
-        sum(item.tests.values())
-        for item in selected.results
-        if item.tests is not None
+        sum(item.tests.values()) for item in selected.results if item.tests is not None
     ]
 
     assert full_test_counts

@@ -43,7 +43,8 @@ def run_case(*, select: bool) -> tuple[float, object]:
         make_project(root)
         start = time.perf_counter()
         report = run_mutation(
-            LocalBackend(), root,
+            LocalBackend(),
+            root,
             files=("src/module_00.py",),
             max_mutants=2,
             trusted_local=True,
@@ -52,8 +53,14 @@ def run_case(*, select: bool) -> tuple[float, object]:
             select_tests=select,
         )
         elapsed = time.perf_counter() - start
-        if not report.baseline_ok or not report.original_preserved or not report.workspace_cleaned:
-            raise RuntimeError(f"Invalid benchmark run: {report.error or report.baseline}")
+        if (
+            not report.baseline_ok
+            or not report.original_preserved
+            or not report.workspace_cleaned
+        ):
+            raise RuntimeError(
+                f"Invalid benchmark run: {report.error or report.baseline}"
+            )
         return elapsed, report
 
 
@@ -71,24 +78,37 @@ def main() -> None:
             raise RuntimeError("Mutation score or status changed between modes")
         full_times.append(full_seconds)
         optimized_times.append(selected_seconds)
-        counts.append({
-            "full": sum(sum(item.tests.values()) for item in full.results if item.tests),
-            "selected": sum(sum(item.tests.values()) for item in selected.results if item.tests),
-            "selection_mode": selected.selection_mode,
-        })
+        counts.append(
+            {
+                "full": sum(
+                    sum(item.tests.values()) for item in full.results if item.tests
+                ),
+                "selected": sum(
+                    sum(item.tests.values()) for item in selected.results if item.tests
+                ),
+                "selection_mode": selected.selection_mode,
+            }
+        )
     full_median = statistics.median(full_times)
     optimized_median = statistics.median(optimized_times)
-    print(json.dumps({
-        "repeats": REPEATS,
-        "test_pairs": TEST_PAIRS,
-        "full_seconds": full_times,
-        "optimized_seconds": optimized_times,
-        "full_median_seconds": round(full_median, 4),
-        "optimized_median_seconds": round(optimized_median, 4),
-        "median_speedup_percent": round(100 * (1 - optimized_median / full_median), 2),
-        "executed_tests": counts,
-        "note": "Restricted literal-only microdomain; not representative of arbitrary pytest projects",
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "repeats": REPEATS,
+                "test_pairs": TEST_PAIRS,
+                "full_seconds": full_times,
+                "optimized_seconds": optimized_times,
+                "full_median_seconds": round(full_median, 4),
+                "optimized_median_seconds": round(optimized_median, 4),
+                "median_speedup_percent": round(
+                    100 * (1 - optimized_median / full_median), 2
+                ),
+                "executed_tests": counts,
+                "note": "Restricted literal-only microdomain; not representative of arbitrary pytest projects",
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

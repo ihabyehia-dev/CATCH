@@ -1,4 +1,3 @@
-
 """Fail-closed mutation-aware test selection for audited pure Python tests.
 
 This module only makes selection decisions. A positive decision does not
@@ -148,11 +147,7 @@ def select_mutation_tests(
             return _fallback("Unsupported mutated source structure")
 
         selected = tuple(
-            sorted(
-                node
-                for node, source in mapping.items()
-                if source == normalized
-            )
+            sorted(node for node, source in mapping.items() if source == normalized)
         )
 
         excluded = tuple(sorted(audited_nodes.difference(selected)))
