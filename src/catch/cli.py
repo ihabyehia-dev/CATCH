@@ -249,6 +249,11 @@ def build_parser() -> argparse.ArgumentParser:
     mutate.add_argument("--trust-local", action="store_true")
     mutate.add_argument("--python", default="python")
     mutate.add_argument("--pytest-arg", action="append", default=[])
+    mutate.add_argument(
+        "--select-tests",
+        action="store_true",
+        help="opt-in mutation-aware test selection with safe full-suite fallback",
+    )
     mutate.add_argument("--format", choices=("text", "json"), default="text")
 
     ai = subparsers.add_parser(
@@ -713,6 +718,7 @@ def _handle_mutate(args: argparse.Namespace) -> int:
             trusted_local=bool(args.trust_local),
             python_executable=args.python,
             extra_args=tuple(args.pytest_arg),
+            select_tests=bool(args.select_tests),
         )
     except InvalidRepositoryError as exc:
         print(
