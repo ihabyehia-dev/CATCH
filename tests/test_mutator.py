@@ -270,13 +270,15 @@ def test_run_mutation_reuses_original_ast(
     assert report.counts["killed"] == 3
     assert report.original_preserved
     assert report.workspace_cleaned
-    assert original_parse_count == 2
+    # Collection parses once; subsequent mutant application reuses the AST.
+    assert original_parse_count == 1
 
 
 def test_run_mutation_recovers_from_cache_parse_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import ast
+    from catch.mutator import engine
+    from catch.mutator.cache import collect_mutants_incrementally
 
     source = "def add(a, b):\n    return a + b\n"
     write(tmp_path, "calc.py", source)
@@ -285,38 +287,37 @@ def test_run_mutation_recovers_from_cache_parse_failure(
         "test_calc.py",
         "from calc import add\n\ndef test_add():\n    assert add(2, 3) == 5\n",
     )
-    original_parse = ast.parse
-    parse_count = 0
+    calls = 0
 
     def failing_once(
-        source_text: str,
-        filename: str = "<unknown>",
-        mode: str = "exec",
-        **kwargs: object,
-    ) -> ast.AST:
-        nonlocal parse_count
-        if source_text == source and filename == "calc.py":
-            parse_count += 1
-            if parse_count == 2:
-                raise SyntaxError("simulated cache parse failure")
-        return original_parse(source_text, filename=filename, mode=mode, **kwargs)
+        source_text: str, file: str, *, max_sites: int = 1000
+    ) -> tuple[tuple[MutantSpec, ...], bool, int]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ValueError("simulated collection parse failure")
+        return collect_mutants_incrementally(source_text, file, max_sites=max_sites)
 
-    monkeypatch.setattr(ast, "parse", failing_once)
-    report = run_mutation(
-        LocalBackend(),
-        tmp_path,
-        files=("calc.py",),
-        max_mutants=10,
-        timeout_seconds=30.0,
-        trusted_local=True,
-        python_executable=sys.executable,
-        baseline_args=_NO_CACHE,
-    )
-    assert report.baseline_ok
-    assert report.counts["killed"] == 3
-    assert report.original_preserved
-    assert report.workspace_cleaned
-    assert parse_count >= 3
+    monkeypatch.setattr(engine, "collect_mutants_incrementally", failing_once)
+    options = {
+        "files": ("calc.py",),
+        "max_mutants": 10,
+        "timeout_seconds": 30.0,
+        "trusted_local": True,
+        "python_executable": sys.executable,
+        "baseline_args": _NO_CACHE,
+    }
+    first = run_mutation(LocalBackend(), tmp_path, **options)
+    assert first.baseline_ok
+    assert first.total_collected == 0
+    assert first.truncated_sites == 1
+
+    second = run_mutation(LocalBackend(), tmp_path, **options)
+    assert second.baseline_ok
+    assert second.counts["killed"] == 3
+    assert second.original_preserved
+    assert second.workspace_cleaned
+    assert calls == 2
 
 
 def test_run_mutation_score_uses_precise_denominator_and_budget_skips(
