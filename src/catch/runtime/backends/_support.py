@@ -71,7 +71,9 @@ def controlled_environment(
         if not docker and upper.startswith("DOCKER_"):
             continue
         if case_insensitive:
-            if upper not in _ALLOWED_ENVIRONMENT and not (os.name == "nt" and not docker and upper == "USERNAME"):
+            if upper not in _ALLOWED_ENVIRONMENT and not (
+                os.name == "nt" and not docker and upper == "USERNAME"
+            ):
                 continue
             # Prefer the canonical uppercase spelling for deterministic output,
             # without ever emitting two keys that Windows treats as identical.

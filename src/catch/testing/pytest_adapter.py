@@ -1,4 +1,3 @@
-
 """Pytest adapter, independent from CATCH's execution backends.
 
 The child process emits a bounded, versioned JSON envelope on stdout. The
@@ -209,8 +208,7 @@ def _missing_report_error(execution: ExecutionResult) -> str:
             category = "internal error"
 
         return (
-            f"Pytest initialization failed ({category}); "
-            "no structured report received"
+            f"Pytest initialization failed ({category}); no structured report received"
         )
 
     return _GENERIC_MISSING_REPORT

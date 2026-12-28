@@ -1,4 +1,3 @@
-
 import json
 import sys
 from pathlib import Path
@@ -148,8 +147,7 @@ def test_pytest_invalid_ini_type_produces_safe_diagnostic(
     assert not result.report_complete
     assert result.execution.exit_code == 6
     assert result.error == (
-        "Pytest initialization failed (ValueError); "
-        "no structured report received"
+        "Pytest initialization failed (ValueError); no structured report received"
     )
 
 
