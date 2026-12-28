@@ -59,6 +59,10 @@ class LocalBackend:
             )
 
         environment_overrides = {"PYTHONIOENCODING": "utf-8"}
+        if request.snapshot_source:
+            # Snapshot imports must resolve to the mutated source even when
+            # audited pytest test selection is not enabled.
+            environment_overrides["PYTHONPATH"] = str(request.root / "src")
         if request.isolated_pytest:
             # Only CATCH's audited literal pytest mode may request this
             # restricted environment; no inherited pytest plugins or options.

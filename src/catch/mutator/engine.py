@@ -452,6 +452,7 @@ def _evaluate_mutant(
                 trusted_local=trusted_local,
                 python_executable=python_executable,
                 isolated_pytest=bool(selection_baseline_nodes),
+                snapshot_source=True,
                 snapshot_capability=snapshot_capability,
             )
             # An incomplete or unexpected selected collection is not evidence of
@@ -471,7 +472,8 @@ def _evaluate_mutant(
                     trusted_local=trusted_local,
                     python_executable=python_executable,
                     isolated_pytest=True,
-                    snapshot_capability=snapshot_capability,
+                    snapshot_source=True,
+                snapshot_capability=snapshot_capability,
                 )
                 selected_nodes = ()
                 fell_back = True
@@ -653,7 +655,7 @@ def run_mutation(
         return run_pytest(
             backend,
             resolved,
-            args=(*baseline_args, *isolation_args) if isolated else baseline_args,
+            args=(*mutation_args, *isolation_args) if isolated else mutation_args,
             budget=run_budget,
             trusted_local=trusted_local,
             python_executable=python_executable,
