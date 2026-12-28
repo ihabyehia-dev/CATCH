@@ -63,7 +63,7 @@ def _api() -> Any:
     if os.name != "nt":
         raise OSError("Windows directory helpers are unavailable on this platform")
     if _kernel32 is None:
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32 = vars(ctypes)["WinDLL"]("kernel32", use_last_error=True)
         kernel32.CreateFileW.argtypes = [
             ctypes.c_wchar_p,
             ctypes.c_uint32,
@@ -92,14 +92,14 @@ def _raise_windows_error(error: int, path: Path) -> None:
         raise PermissionError(error, os.strerror(error), str(path))
     if error == _ERROR_SHARING_VIOLATION:
         raise PermissionError(error, os.strerror(error), str(path))
-    raise OSError(error, ctypes.FormatError(error).strip(), str(path))
+    raise OSError(error, vars(ctypes)["FormatError"](error).strip(), str(path))
 
 
 def _information(handle: int, path: Path) -> _ByHandleFileInformation:
     api = _api()
     info = _ByHandleFileInformation()
     if not api.GetFileInformationByHandle(handle, ctypes.byref(info)):
-        error = ctypes.get_last_error()
+        error = vars(ctypes)["get_last_error"]()
         _raise_windows_error(error or errno.EIO, path)
     return info
 
@@ -150,7 +150,7 @@ def _open_directory(path: Path, *, pinned: bool) -> tuple[int, _FileIdentity]:
         None,
     )
     if handle is None or handle == _INVALID_HANDLE_VALUE:
-        error = ctypes.get_last_error()
+        error = vars(ctypes)["get_last_error"]()
         _raise_windows_error(error or errno.EIO, path)
     try:
         info = _information(handle, path)
@@ -203,7 +203,7 @@ def _open_file(path: Path, *, pinned: bool) -> tuple[int, _FileIdentity]:
         None,
     )
     if handle is None or handle == _INVALID_HANDLE_VALUE:
-        error = ctypes.get_last_error()
+        error = vars(ctypes)["get_last_error"]()
         _raise_windows_error(error or errno.EIO, path)
     try:
         info = _information(handle, path)

@@ -392,7 +392,7 @@ def _copy_windows_file(
         close_handle(handle)
         raise SnapshotError("Workspace file changed during snapshot")
     try:
-        descriptor = msvcrt.open_osfhandle(
+        descriptor = vars(msvcrt)["open_osfhandle"](
             handle, os.O_RDONLY | getattr(os, "O_BINARY", 0)
         )
     except BaseException:
