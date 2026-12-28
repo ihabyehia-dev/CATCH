@@ -84,3 +84,47 @@ def test_missing_executable(tmp_path: Path) -> None:
     )
     result = LocalBackend().execute(request)
     assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
+
+
+def test_snapshot_source_imports_from_snapshot_without_pytest_isolation(
+    tmp_path: Path,
+) -> None:
+    source_dir = tmp_path / "src"
+    source_dir.mkdir()
+    (source_dir / "catch_snapshot_probe.py").write_text(
+        "ORIGIN = 'snapshot'\n", encoding="utf-8"
+    )
+    request = ExecutionRequest(
+        root=tmp_path,
+        argv=(
+            sys.executable,
+            "-c",
+            "import catch_snapshot_probe; print(catch_snapshot_probe.ORIGIN)",
+        ),
+        trusted_local=True,
+        snapshot_source=True,
+        isolated_pytest=False,
+    )
+    result = LocalBackend().execute(request)
+    assert result.outcome == ExecutionOutcome.SUCCESS, result.stderr
+    assert result.stdout.strip() == "snapshot"
+
+
+def test_normal_local_execution_does_not_inject_snapshot_source(tmp_path: Path) -> None:
+    source_dir = tmp_path / "src"
+    source_dir.mkdir()
+    (source_dir / "catch_snapshot_probe.py").write_text(
+        "ORIGIN = 'snapshot'\n", encoding="utf-8"
+    )
+    request = ExecutionRequest(
+        root=tmp_path,
+        argv=(
+            sys.executable,
+            "-c",
+            "import importlib.util; print(importlib.util.find_spec('catch_snapshot_probe') is None)",
+        ),
+        trusted_local=True,
+    )
+    result = LocalBackend().execute(request)
+    assert result.outcome == ExecutionOutcome.SUCCESS, result.stderr
+    assert result.stdout.strip() == "True"

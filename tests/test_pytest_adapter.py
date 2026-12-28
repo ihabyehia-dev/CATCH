@@ -232,3 +232,21 @@ def test_run_pytest_parses_envelope_despite_replacement_noise(tmp_path: Path) ->
     assert result.report_complete
     assert result.counts["passed"] == 1
     assert result.tests[0].message == "caf\ufffd"
+
+
+def test_run_pytest_passes_snapshot_source_separately_from_isolation(
+    tmp_path: Path,
+) -> None:
+    class RecordingBackend:
+        def __init__(self) -> None:
+            self.request = None
+
+        def execute(self, request):
+            self.request = request
+            return ExecutionResult(outcome=ExecutionOutcome.FAILED, exit_code=5)
+
+    backend = RecordingBackend()
+    run_pytest(backend, tmp_path, snapshot_source=True, isolated_pytest=False)
+    assert backend.request is not None
+    assert backend.request.snapshot_source is True
+    assert backend.request.isolated_pytest is False

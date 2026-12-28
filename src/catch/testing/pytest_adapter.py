@@ -194,6 +194,7 @@ def run_pytest(
     trusted_local: bool = False,
     python_executable: str = "python",
     isolated_pytest: bool = False,
+    snapshot_source: bool = False,
     snapshot_capability: SnapshotCapability | None = None,
 ) -> PytestResult:
     """Run pytest via an existing backend and collect per-test outcomes.
@@ -211,6 +212,7 @@ def run_pytest(
         budget=budget or ExecutionBudget(max_output_bytes=8_388_608),
         trusted_local=trusted_local,
         isolated_pytest=isolated_pytest,
+        snapshot_source=snapshot_source,
     )
     if snapshot_capability is not None and isinstance(backend, DockerBackend):
         execution = backend._execute_prepared_snapshot(request, snapshot_capability)
