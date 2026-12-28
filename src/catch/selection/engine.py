@@ -15,6 +15,7 @@ from typing import Any
 from catch.lens.dependencies import analyze_dependencies
 from catch.lens.discovery import validate_root
 from catch.lens.models import SourceKind
+from catch.runtime.backends._support import controlled_environment
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +68,13 @@ def _git(root: Path, *args: str) -> bytes:
             capture_output=True,
             timeout=15,
             check=False,
-            env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_CONFIG_NOSYSTEM": "1"},
+            env=controlled_environment(
+                overrides={
+                    "GIT_OPTIONAL_LOCKS": "0",
+                    "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_CONFIG_GLOBAL": os.devnull,
+                }
+            ),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ValueError("Git unavailable or timed out") from exc

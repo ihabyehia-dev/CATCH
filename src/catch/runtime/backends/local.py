@@ -58,17 +58,21 @@ class LocalBackend:
                 backend=self.name,
             )
 
-        environment = controlled_environment(docker=self.docker_environment)
+        environment_overrides = {"PYTHONIOENCODING": "utf-8"}
         if request.isolated_pytest:
             # Only CATCH's audited literal pytest mode may request this
             # restricted environment; no inherited pytest plugins or options.
-            environment.update(
+            environment_overrides.update(
                 {
                     "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
                     "PYTHONDONTWRITEBYTECODE": "1",
                     "PYTHONPATH": str(request.root / "src"),
                 }
             )
+        environment = controlled_environment(
+            docker=self.docker_environment,
+            overrides=environment_overrides,
+        )
 
         try:
             process = subprocess.Popen(

@@ -230,11 +230,19 @@ def _classify_pytest_result(
     if counts.get("failed", 0) + counts.get("error", 0) > 0:
         failing = ", ".join(failing_ids[:5]) or "failing tests"
         return MutantStatus.KILLED, f"test failures observed: {failing}", dict(counts)
-    if counts.get("passed", 0) + counts.get("skipped", 0) > 0:
+    if (
+        counts.get("passed", 0)
+        + counts.get("skipped", 0)
+        + counts.get("xfail", 0)
+        + counts.get("xpass", 0)
+        > 0
+    ):
         return (
             MutantStatus.SURVIVED,
             f"no test failed ({counts.get('passed', 0)} passed, "
-            f"{counts.get('skipped', 0)} skipped)",
+            f"{counts.get('skipped', 0)} skipped, "
+            f"{counts.get('xfail', 0)} xfailed, "
+            f"{counts.get('xpass', 0)} xpassed)",
             dict(counts),
         )
     return (
@@ -659,7 +667,11 @@ def run_mutation(
             and result.execution.outcome is ExecutionOutcome.SUCCESS
             and counts.get("failed", 0) == 0
             and counts.get("error", 0) == 0
-            and counts.get("passed", 0) + counts.get("skipped", 0) > 0
+            and counts.get("passed", 0)
+            + counts.get("skipped", 0)
+            + counts.get("xfail", 0)
+            + counts.get("xpass", 0)
+            > 0
         )
 
     baseline_result = run_baseline(isolated=selection_requested)

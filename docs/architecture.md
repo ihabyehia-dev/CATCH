@@ -82,9 +82,9 @@ See [discovery](lens-discovery.md), [configuration](configuration.md), [resource
 Runtime separates execution requests, budgets and results from backend implementation. Versioned contracts allow structured reporting independently of the selected backend.
 
 - **Trusted local:** runs target code on the host with explicit trust authorization; not a sandbox.
-- **Restricted Docker:** uses an allowlisted prebuilt image, bounded private snapshots, read-only workspace, disabled execution networking, non-root execution and resource restrictions.
+- **Restricted Docker:** uses an allowlisted prebuilt image, bounded private snapshots, read-only workspace, disabled execution networking, non-root execution and resource restrictions. Snapshots skip links/reparse points and common credential/secret files by filename, with documented best-effort limits.
 - **Pytest adapter:** invokes pytest through the selected runtime and returns structured case outcomes.
-- **Scope:** collects statement/line coverage with coverage.py and structured test outcomes in one instrumented run. It reports per-file executable, missing and covered lines; incomplete or empty coverage can have null percentages.
+- **Scope:** collects statement/line coverage with coverage.py and structured test outcomes in one instrumented run. By default it auto-detects production source roots (`src/`, root packages or top-level production modules) while excluding test files; an explicit source override is honored. It reports the resolved sources and per-file executable, missing and covered lines; incomplete or empty coverage can have null percentages.
 - **Pipeline:** `catch run PATH` integrates Lens and Scope results into a versioned JSON report. It records stage errors, completeness and test success separately and retains partial evidence when possible.
 
 Coverage is not a measure of test correctness. A test failure can coexist with a complete coverage report. Project dependencies must exist before execution; no automatic install occurs. See [pytest integration](pytest-integration.md), [Docker setup](pytest-docker.md), [Scope](scope.md), [end-to-end pipeline](end-to-end.md) and [security](security.md).
@@ -101,7 +101,9 @@ It rejects unsafe paths, reports unsupported functions explicitly, and outputs
 a deterministic module text whose target is loaded via
 `importlib.util.spec_from_file_location`. `write_generated` and
 `validate_generated` keep writes under `tests/generated/`, atomic, collision
-aware and optionally validated through the existing Runtime/pytest adapter.
+aware, pinned to validated parent directories with symlink/junction rejection,
+backup/restore on explicit overwrite, and optionally validated through the
+existing Runtime/pytest adapter.
 
 ### Sentinel (`catch.sentinel`)
 

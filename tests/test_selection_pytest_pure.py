@@ -59,3 +59,47 @@ def test_real_pytest_rejects_unsafe(tmp_path: Path, unsafe: str) -> None:
 
 def test_real_pytest_requires_valid_timeout(tmp_path: Path) -> None:
     assert run_pure_pytest(_project(tmp_path), timeout=0).status == "fallback"
+
+
+def test_real_pytest_subprocess_uses_explicit_utf8_replacement(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = _project(tmp_path)
+    captured: dict[str, object] = {}
+
+    class Completed:
+        returncode = 0
+        stdout = "1 passed \ufffd"
+        stderr = "warning \ufffd"
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return Completed()
+
+    import catch.selection.pytest_pure as pytest_pure
+
+    class SubprocessShim:
+        @staticmethod
+        def run(command, **kwargs):
+            return fake_run(command, **kwargs)
+
+    monkeypatch.setattr(pytest_pure, "subprocess", SubprocessShim)
+
+    result = run_pure_pytest(root)
+
+    assert result.status == "optimized"
+    assert result.returncode == 0
+    assert result.stdout.endswith("\ufffd")
+    assert result.stderr.endswith("\ufffd")
+    kwargs = captured["kwargs"]
+    assert isinstance(kwargs, dict)
+    assert kwargs["encoding"] == "utf-8"
+    assert kwargs["errors"] == "replace"
+    assert kwargs["text"] is True
+    env = kwargs["env"]
+    assert isinstance(env, dict)
+    assert env["PYTHONIOENCODING"] == "utf-8"
+    assert env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] == "1"
+    assert env["PYTHONDONTWRITEBYTECODE"] == "1"

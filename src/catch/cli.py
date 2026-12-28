@@ -120,7 +120,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--trust-local", action="store_true", help="authorize local code execution"
     )
-    run.add_argument("--source", default=".", help="relative coverage source")
+    run.add_argument(
+        "--source",
+        default=None,
+        help="relative coverage source (default: auto-detect production code)",
+    )
     run.add_argument(
         "--pytest-arg", action="append", default=[], help="pytest argument (repeatable)"
     )
@@ -295,7 +299,11 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--backend", choices=("docker", "local"), default="docker")
     verify.add_argument("--trust-local", action="store_true")
     verify.add_argument("--python", default="python")
-    verify.add_argument("--source", default=".")
+    verify.add_argument(
+        "--source",
+        default=None,
+        help="relative coverage source (default: auto-detect production code)",
+    )
     verify.add_argument("--pytest-arg", action="append", default=[])
     verify.add_argument("--timeout", type=float, default=300.0)
     verify.add_argument("--no-analysis", action="store_true")
@@ -1208,6 +1216,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 f"coverage: {pipeline_result.coverage.percent if pipeline_result.coverage else None}%"
             )
+            if (
+                pipeline_result.coverage is not None
+                and pipeline_result.coverage.sources
+            ):
+                print(
+                    "coverage source: "
+                    + _safe_text(", ".join(pipeline_result.coverage.sources))
+                )
             print(f"tests passed: {pipeline_result.tests_passed}")
             if pipeline_result.coverage_error:
                 print(f"coverage error: {_safe_text(pipeline_result.coverage_error)}")

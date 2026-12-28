@@ -122,7 +122,7 @@ class VerifyOptions:
     selection_mode: str = "conservative"
     base: str | None = None
     evidence_path: Path | None = None
-    source: str = "."
+    source: str | None = None
     pytest_args: tuple[str, ...] = ()
     mutation_max_mutants: int = 10
     mutation_max_per_file: int = 10
@@ -169,7 +169,7 @@ class VerifyOptions:
             raise ValueError("Unsupported selection mode")
         if self.pytest_args and any("\x00" in arg for arg in self.pytest_args):
             raise ValueError("Invalid pytest argument")
-        if (
+        if self.source is not None and (
             not self.source
             or self.source.startswith(("/", "\\"))
             or ":" in self.source

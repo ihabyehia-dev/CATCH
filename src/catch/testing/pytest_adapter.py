@@ -45,12 +45,20 @@ class Collector:
             "message": "",
         })
         item["duration_seconds"] += max(0.0, float(report.duration))
+        wasxfail = getattr(report, "wasxfail", None)
         if report.failed:
             item["outcome"] = "failed" if report.when == "call" else "error"
             item["message"] = str(report.longrepr)[:4096]
-        elif report.skipped and item["outcome"] == "passed":
-            item["outcome"] = "skipped"
-            item["message"] = str(report.longrepr)[:4096]
+        elif report.skipped:
+            if wasxfail is not None:
+                item["outcome"] = "xfail"
+                item["message"] = str(wasxfail)[:4096]
+            elif item["outcome"] == "passed":
+                item["outcome"] = "skipped"
+                item["message"] = str(report.longrepr)[:4096]
+        elif report.passed and wasxfail is not None:
+            item["outcome"] = "xpass"
+            item["message"] = str(wasxfail)[:4096]
 
     def pytest_collectreport(self, report):
         if report.failed:
@@ -82,6 +90,16 @@ sys.exit(code)
 """
 
 
+PYTEST_OUTCOMES = (
+    "passed",
+    "failed",
+    "skipped",
+    "error",
+    "xfail",
+    "xpass",
+)
+
+
 @dataclass(frozen=True, slots=True)
 class TestCase:
     nodeid: str
@@ -107,7 +125,7 @@ class PytestResult:
 
     @property
     def counts(self) -> dict[str, int]:
-        counts = dict.fromkeys(("passed", "failed", "skipped", "error"), 0)
+        counts = dict.fromkeys(PYTEST_OUTCOMES, 0)
         for test in self.tests:
             counts[test.outcome] += 1
         return counts
@@ -155,7 +173,7 @@ def _decode(stdout: str) -> tuple[tuple[TestCase, ...], int] | None:
             duration, message = record["duration_seconds"], record["message"]
             if (
                 not isinstance(nodeid, str)
-                or outcome not in ("passed", "failed", "skipped", "error")
+                or outcome not in PYTEST_OUTCOMES
                 or type(duration) not in (int, float)
                 or not 0 <= duration < float("inf")
                 or not isinstance(message, str)

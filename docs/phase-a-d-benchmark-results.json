@@ -1,0 +1,153 @@
+{
+  "dataset": {
+    "covered_test_fraction": 0.5,
+    "source_files": 100,
+    "test_files": 60,
+    "tests_per_size": [
+      1000,
+      3000,
+      6000
+    ],
+    "workspace": "generated deterministic temporary directory"
+  },
+  "environment": {
+    "cpu_count": 28,
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python_executable": "C:\\Users\\User\\CATCH-PR04\\.venv\\Scripts\\python.exe",
+    "python_version": "3.12.10"
+  },
+  "method": {
+    "baseline": "HEAD list membership and linear next() duration lookup",
+    "correctness_check": "full output equality asserted for every size",
+    "iterations": {
+      "1000": 9,
+      "3000": 9,
+      "6000": 7
+    },
+    "optimized": "set membership and dict duration lookup",
+    "ordering": "warm filesystem cache, alternating baseline/optimized order",
+    "timer": "time.perf_counter wall clock around build_evidence call",
+    "warmups": 2
+  },
+  "results": [
+    {
+      "baseline": {
+        "max_seconds": 0.050748,
+        "mean_seconds": 0.049235,
+        "median_seconds": 0.049022,
+        "min_seconds": 0.048472,
+        "samples_seconds": [
+          0.048472,
+          0.049211,
+          0.050748,
+          0.048972,
+          0.049817,
+          0.049317,
+          0.049022,
+          0.048796,
+          0.048756
+        ],
+        "stdev_seconds": 0.000685
+      },
+      "equivalent_output": true,
+      "median_speedup": 1.229,
+      "optimized": {
+        "max_seconds": 0.042507,
+        "mean_seconds": 0.040257,
+        "median_seconds": 0.039876,
+        "min_seconds": 0.039062,
+        "samples_seconds": [
+          0.042457,
+          0.042507,
+          0.039332,
+          0.039689,
+          0.039293,
+          0.040144,
+          0.03995,
+          0.039876,
+          0.039062
+        ],
+        "stdev_seconds": 0.001308
+      },
+      "tests": 1000
+    },
+    {
+      "baseline": {
+        "max_seconds": 0.128301,
+        "mean_seconds": 0.125931,
+        "median_seconds": 0.125635,
+        "min_seconds": 0.123927,
+        "samples_seconds": [
+          0.123927,
+          0.126786,
+          0.125555,
+          0.128301,
+          0.125635,
+          0.125163,
+          0.125958,
+          0.12702,
+          0.125034
+        ],
+        "stdev_seconds": 0.001283
+      },
+      "equivalent_output": true,
+      "median_speedup": 2.982,
+      "optimized": {
+        "max_seconds": 0.043408,
+        "mean_seconds": 0.042098,
+        "median_seconds": 0.042132,
+        "min_seconds": 0.040477,
+        "samples_seconds": [
+          0.042132,
+          0.040477,
+          0.042102,
+          0.042767,
+          0.040837,
+          0.043408,
+          0.042262,
+          0.041612,
+          0.043284
+        ],
+        "stdev_seconds": 0.001003
+      },
+      "tests": 3000
+    },
+    {
+      "baseline": {
+        "max_seconds": 0.376684,
+        "mean_seconds": 0.375634,
+        "median_seconds": 0.376206,
+        "min_seconds": 0.37387,
+        "samples_seconds": [
+          0.376206,
+          0.37387,
+          0.375247,
+          0.376287,
+          0.374935,
+          0.376206,
+          0.376684
+        ],
+        "stdev_seconds": 0.000994
+      },
+      "equivalent_output": true,
+      "median_speedup": 8.631,
+      "optimized": {
+        "max_seconds": 0.045253,
+        "mean_seconds": 0.044053,
+        "median_seconds": 0.043588,
+        "min_seconds": 0.042852,
+        "samples_seconds": [
+          0.043548,
+          0.043588,
+          0.045212,
+          0.043457,
+          0.045253,
+          0.042852,
+          0.044458
+        ],
+        "stdev_seconds": 0.000932
+      },
+      "tests": 6000
+    }
+  ]
+}

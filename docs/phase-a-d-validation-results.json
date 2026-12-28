@@ -1,0 +1,274 @@
+{
+  "fixtures": {
+    "live": "CATCH_LIVE_TEST (src, tests, pytest.ini copied to temp)",
+    "original_sha256_after": {
+      "CATCH_LIVE_TEST": "d0053b25bc6334aaaf06922b503950935b37eed16ee23d089f3ce0f957ab8cbb",
+      "CATCH_STRESS_TEST": "a0cec118a4a21f9035583977291369be15a3019223467ca82c4ddf292a786b4d"
+    },
+    "original_sha256_before": {
+      "CATCH_LIVE_TEST": "d0053b25bc6334aaaf06922b503950935b37eed16ee23d089f3ce0f957ab8cbb",
+      "CATCH_STRESS_TEST": "a0cec118a4a21f9035583977291369be15a3019223467ca82c4ddf292a786b4d"
+    },
+    "originals_untouched": true,
+    "stress": "CATCH_STRESS_TEST (src, tests, pytest.ini copied to temp)"
+  },
+  "live_verify": {
+    "complete": true,
+    "gates": {
+      "collection-errors": {
+        "observed": 0,
+        "passed": true
+      },
+      "completion": {
+        "observed": [],
+        "passed": true
+      },
+      "infrastructure": {
+        "observed": [],
+        "passed": true
+      },
+      "test-failures": {
+        "observed": 0,
+        "passed": true
+      }
+    },
+    "options": {
+      "enable_coverage": true,
+      "enable_mutation": true,
+      "mutation_max_files": 10,
+      "mutation_max_mutants": 20,
+      "mutation_max_per_file": 10,
+      "mutation_timeout_seconds": 60.0,
+      "pytest_args": [
+        "-q",
+        "-p",
+        "no:cacheprovider"
+      ]
+    },
+    "overall": "passed",
+    "seconds": 4.965,
+    "stages": {
+      "analysis": {
+        "status": "passed"
+      },
+      "coverage": {
+        "files": [
+          "src/business.py",
+          "src/calculator.py"
+        ],
+        "percent": 100.0,
+        "sources": [
+          "src"
+        ],
+        "status": "passed"
+      },
+      "diagnostics": {
+        "status": "passed"
+      },
+      "discovery": {
+        "status": "passed"
+      },
+      "execution": {
+        "counts": {
+          "error": 0,
+          "failed": 0,
+          "passed": 4,
+          "skipped": 0,
+          "xfail": 0,
+          "xpass": 0
+        },
+        "status": "passed"
+      },
+      "mutation": {
+        "counts": {
+          "execution-error": 0,
+          "inconclusive": 0,
+          "invalid": 0,
+          "killed": 13,
+          "skipped": 0,
+          "survived": 0,
+          "timed-out": 0,
+          "unsupported": 0
+        },
+        "original_preserved": true,
+        "score": 100.0,
+        "selection_mode": null,
+        "status": "passed",
+        "workspace_cleaned": true
+      }
+    }
+  },
+  "stress_mutation_compare": {
+    "budget": {
+      "max_mutants": 18,
+      "max_per_file": 18
+    },
+    "equivalent_semantics": true,
+    "full": {
+      "counts": {
+        "execution-error": 0,
+        "inconclusive": 0,
+        "invalid": 0,
+        "killed": 18,
+        "skipped": 0,
+        "survived": 0,
+        "timed-out": 0,
+        "unsupported": 0
+      },
+      "original_preserved": true,
+      "score": 100.0,
+      "seconds": 6.597,
+      "statuses": [
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed"
+      ],
+      "total_collected": 18,
+      "truncated_sites": 1,
+      "unsupported_constructs": 0,
+      "workspace_cleaned": true
+    },
+    "selected": {
+      "counts": {
+        "execution-error": 0,
+        "inconclusive": 0,
+        "invalid": 0,
+        "killed": 18,
+        "skipped": 0,
+        "survived": 0,
+        "timed-out": 0,
+        "unsupported": 0
+      },
+      "fallback_mutants": 0,
+      "original_preserved": true,
+      "score": 100.0,
+      "seconds": 6.66,
+      "selected_mutants": 0,
+      "selection_mode": "fallback",
+      "selection_reasons": [
+        "project or pytest options not eligible for selection"
+      ],
+      "statuses": [
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed",
+        "killed"
+      ],
+      "workspace_cleaned": true
+    }
+  },
+  "stress_verify_bounded": {
+    "complete": true,
+    "gates": {
+      "collection-errors": {
+        "observed": 0,
+        "passed": true
+      },
+      "completion": {
+        "observed": [],
+        "passed": true
+      },
+      "infrastructure": {
+        "observed": [],
+        "passed": true
+      },
+      "test-failures": {
+        "observed": 0,
+        "passed": true
+      }
+    },
+    "options": {
+      "enable_coverage": true,
+      "enable_mutation": true,
+      "mutation_max_files": 10,
+      "mutation_max_mutants": 20,
+      "mutation_max_per_file": 10,
+      "mutation_timeout_seconds": 120.0,
+      "pytest_args": [
+        "-q",
+        "-p",
+        "no:cacheprovider"
+      ]
+    },
+    "overall": "passed",
+    "seconds": 4.4,
+    "stages": {
+      "analysis": {
+        "status": "passed"
+      },
+      "coverage": {
+        "files": [
+          "src/orders.py"
+        ],
+        "percent": 98.46153846153847,
+        "sources": [
+          "src"
+        ],
+        "status": "passed"
+      },
+      "diagnostics": {
+        "status": "passed"
+      },
+      "discovery": {
+        "status": "passed"
+      },
+      "execution": {
+        "counts": {
+          "error": 0,
+          "failed": 0,
+          "passed": 37,
+          "skipped": 0,
+          "xfail": 0,
+          "xpass": 0
+        },
+        "status": "passed"
+      },
+      "mutation": {
+        "counts": {
+          "execution-error": 0,
+          "inconclusive": 0,
+          "invalid": 0,
+          "killed": 10,
+          "skipped": 0,
+          "survived": 0,
+          "timed-out": 0,
+          "unsupported": 0
+        },
+        "original_preserved": true,
+        "score": 100.0,
+        "selection_mode": null,
+        "status": "passed",
+        "workspace_cleaned": true
+      }
+    }
+  }
+}

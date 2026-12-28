@@ -64,13 +64,15 @@ def build_evidence(root: Path, result: CoverageResult) -> dict[str, Any]:
     if not tests or any(t["outcome"] != "passed" for t in tests):
         raise ValueError("All collected tests must pass to build evidence")
     names = [t["nodeid"] for t in tests]
-    if len(set(names)) != len(names) or any(
+    known = set(names)
+    if len(known) != len(names) or any(
         name.startswith("collection:") for name in names
     ):
         raise ValueError("Invalid test collection")
     observed = dict(result.test_files)
-    if any(name not in names for name in observed):
+    if any(name not in known for name in observed):
         raise ValueError("Coverage references unknown test")
+    durations = {t["nodeid"]: t["duration_seconds"] for t in tests}
     return {
         "schema_version": VERSION,
         "fingerprint": fingerprint(root),
@@ -97,11 +99,9 @@ def build_evidence(root: Path, result: CoverageResult) -> dict[str, Any]:
         "tests": {
             name: {
                 "files": list(observed.get(name, ())),
-                "duration_seconds": next(
-                    t["duration_seconds"] for t in tests if t["nodeid"] == name
-                ),
+                "duration_seconds": durations[name],
             }
-            for name in sorted(names)
+            for name in sorted(known)
         },
         "complete": True,
     }

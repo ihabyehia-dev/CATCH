@@ -226,6 +226,13 @@ def _stage_section(stage: dict[str, Any]) -> str:
                 '<div class="grid"><div class="metric"><span class="muted">Line coverage</span>'
                 f"<strong>{_esc(percent)}%</strong></div></div>"
             )
+            sources = data.get("sources")
+            if isinstance(sources, list) and sources:
+                parts.append(
+                    '<p class="muted">Measured source: '
+                    + _esc(", ".join(str(item) for item in sources[:100]))
+                    + "</p>"
+                )
             files = data.get("files")
             if isinstance(files, list) and files:
                 coverage_rows = "".join(

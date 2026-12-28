@@ -63,7 +63,7 @@ def run_pipeline(
     backend: ExecutionBackend,
     root: Path,
     *,
-    source: str = ".",
+    source: str | None = None,
     args: tuple[str, ...] = (),
     budget: ExecutionBudget | None = None,
     trusted_local: bool = False,

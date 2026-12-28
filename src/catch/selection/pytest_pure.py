@@ -6,13 +6,13 @@ closed; pytest runs in a fresh interpreter with third-party plugin autoload off.
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from catch.lens.discovery import validate_root
+from catch.runtime.backends._support import controlled_environment
 from catch.runtime.backends.base import ExecutionBackend
 from catch.runtime.enums import ExecutionOutcome
 from catch.runtime.models import ExecutionBudget, ExecutionRequest
@@ -74,13 +74,14 @@ def run_pure_pytest(
         return PytestPureResult("fallback", (), (), None, "", "", ("Invalid timeout",))
     # Audit does not authorize execution in an untrusted repository. This
     # command is an explicitly trusted-local developer workflow.
-    env = os.environ.copy()
-    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env["PYTHONPATH"] = str(root / "src")
-    env.pop("PYTEST_ADDOPTS", None)
-    env.pop("PYTEST_PLUGINS", None)
-    env.pop("PYTHONSTARTUP", None)
+    env = controlled_environment(
+        overrides={
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONPATH": str(root / "src"),
+            "PYTHONIOENCODING": "utf-8",
+        }
+    )
     command = [
         python or sys.executable,
         "-m",
@@ -139,6 +140,7 @@ def run_pure_pytest(
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             errors="replace",
             timeout=timeout,
             check=False,
