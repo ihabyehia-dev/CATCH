@@ -473,7 +473,7 @@ def _evaluate_mutant(
                     python_executable=python_executable,
                     isolated_pytest=True,
                     snapshot_source=True,
-                snapshot_capability=snapshot_capability,
+                    snapshot_capability=snapshot_capability,
                 )
                 selected_nodes = ()
                 fell_back = True

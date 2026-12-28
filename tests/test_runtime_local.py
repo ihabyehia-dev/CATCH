@@ -86,7 +86,9 @@ def test_missing_executable(tmp_path: Path) -> None:
     assert result.outcome == ExecutionOutcome.INFRASTRUCTURE_FAILURE
 
 
-def test_snapshot_source_imports_from_snapshot_without_pytest_isolation(tmp_path: Path) -> None:
+def test_snapshot_source_imports_from_snapshot_without_pytest_isolation(
+    tmp_path: Path,
+) -> None:
     source_dir = tmp_path / "src"
     source_dir.mkdir()
     (source_dir / "catch_snapshot_probe.py").write_text(
@@ -94,7 +96,11 @@ def test_snapshot_source_imports_from_snapshot_without_pytest_isolation(tmp_path
     )
     request = ExecutionRequest(
         root=tmp_path,
-        argv=(sys.executable, "-c", "import catch_snapshot_probe; print(catch_snapshot_probe.ORIGIN)"),
+        argv=(
+            sys.executable,
+            "-c",
+            "import catch_snapshot_probe; print(catch_snapshot_probe.ORIGIN)",
+        ),
         trusted_local=True,
         snapshot_source=True,
         isolated_pytest=False,
@@ -113,7 +119,8 @@ def test_normal_local_execution_does_not_inject_snapshot_source(tmp_path: Path) 
     request = ExecutionRequest(
         root=tmp_path,
         argv=(
-            sys.executable, "-c",
+            sys.executable,
+            "-c",
             "import importlib.util; print(importlib.util.find_spec('catch_snapshot_probe') is None)",
         ),
         trusted_local=True,

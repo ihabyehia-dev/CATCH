@@ -234,7 +234,9 @@ def test_run_pytest_parses_envelope_despite_replacement_noise(tmp_path: Path) ->
     assert result.tests[0].message == "caf\ufffd"
 
 
-def test_run_pytest_passes_snapshot_source_separately_from_isolation(tmp_path: Path) -> None:
+def test_run_pytest_passes_snapshot_source_separately_from_isolation(
+    tmp_path: Path,
+) -> None:
     class RecordingBackend:
         def __init__(self) -> None:
             self.request = None
