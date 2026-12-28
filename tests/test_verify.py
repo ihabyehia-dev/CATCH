@@ -97,6 +97,8 @@ def test_default_verification_passes_and_produces_dashboard_ready_report(
         "failed": 0,
         "passed": 1,
         "skipped": 0,
+        "xfail": 0,
+        "xpass": 0,
     }
     assert execution.data["collection_errors"] == 0
     assert _stage(report, "diagnostics").status is StageStatus.PASSED
@@ -280,6 +282,39 @@ def test_coverage_stage_reports_real_percent_and_enforces_gate(tmp_path: Path) -
     assert strict_gate.observed == coverage.data["percent"]
     assert strict.overall is OverallStatus.FAILED
     assert "minimum 99.9%" in strict_gate.message
+
+
+def test_coverage_gate_uses_default_production_scope_not_test_inflation(
+    tmp_path: Path,
+) -> None:
+    _project(tmp_path, partial_coverage=True)
+    write(
+        tmp_path,
+        "test_calc.py",
+        "from calc import add\n"
+        "\n"
+        "def test_add():\n"
+        "    assert add(2, 3) == 5\n"
+        "    assert add(-1, 1) == 0\n"
+        "    assert add(0, 0) == 0\n"
+        "    assert add(10, 20) == 30\n"
+        "    assert add(4, 5) == 9\n",
+    )
+    report = run_verification(
+        LocalBackend(),
+        tmp_path,
+        options=_options(enable_coverage=True, min_coverage=90.0),
+    )
+    coverage = _stage(report, "coverage")
+    assert coverage.status is StageStatus.PASSED
+    paths = [entry["path"] for entry in coverage.data["files"]]
+    assert paths == ["calc.py"]
+    assert coverage.data["sources"] == ["calc.py"]
+    assert 0.0 < coverage.data["percent"] < 90.0
+    gate = next(gate for gate in report.gates if gate.name == "coverage")
+    assert gate.passed is False
+    assert gate.observed == coverage.data["percent"]
+    assert report.overall is OverallStatus.FAILED
 
 
 def test_mutation_stage_runs_bounded_mutants_and_enforces_gate(tmp_path: Path) -> None:
@@ -575,3 +610,107 @@ def test_verify_rejects_untrusted_local_execution_and_invalid_options(
     ):
         with pytest.raises(ValueError):
             VerifyOptions(generated_tests=(bad_path,))
+
+
+def test_xfail_and_nonstrict_xpass_pass_verification_with_coverage(
+    tmp_path: Path,
+) -> None:
+    write(tmp_path, "app.py", "def value():\n    return 1\n")
+    write(
+        tmp_path,
+        "test_outcomes.py",
+        "import pytest\n"
+        "from app import value\n"
+        "@pytest.mark.xfail(reason='expected')\n"
+        "def test_xfail(): assert value() == 2\n"
+        "@pytest.mark.xfail(reason='unexpected pass')\n"
+        "def test_xpass(): assert value() == 1\n"
+        "def test_pass(): assert value() == 1\n",
+    )
+
+    report = run_verification(
+        LocalBackend(),
+        tmp_path,
+        options=_options(enable_coverage=True, source="app.py"),
+    )
+
+    assert report.overall is OverallStatus.PASSED
+    assert report.complete
+    execution = _stage(report, "execution")
+    assert execution.status is StageStatus.PASSED
+    assert execution.data["counts"] == {
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "error": 0,
+        "xfail": 1,
+        "xpass": 1,
+    }
+    gates = {gate.name: gate for gate in report.gates}
+    assert gates["test-failures"].passed is True
+    assert gates["test-failures"].observed == 0
+    assert gates["completion"].passed is True
+    payload = report.to_dict()
+    assert payload["overall"] == "passed"
+    execution_payload = next(
+        stage for stage in payload["stages"] if stage["name"] == "execution"
+    )
+    assert execution_payload["data"]["counts"] == {
+        "error": 0,
+        "failed": 0,
+        "passed": 1,
+        "skipped": 0,
+        "xfail": 1,
+        "xpass": 1,
+    }
+    assert validate_report(payload) == payload
+
+
+def test_strict_xpass_fails_verification_gate(tmp_path: Path) -> None:
+    write(tmp_path, "app.py", "def value():\n    return 1\n")
+    write(
+        tmp_path,
+        "test_strict.py",
+        "import pytest\n"
+        "@pytest.mark.xfail(strict=True, reason='must fail')\n"
+        "def test_strict_xpass(): assert True\n",
+    )
+
+    report = run_verification(LocalBackend(), tmp_path, options=_options())
+
+    assert report.overall is OverallStatus.FAILED
+    execution = _stage(report, "execution")
+    assert execution.status is StageStatus.FAILED
+    assert execution.data["counts"] == {
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "error": 0,
+        "xfail": 0,
+        "xpass": 0,
+    }
+    gates = {gate.name: gate for gate in report.gates}
+    assert gates["test-failures"].passed is False
+    assert gates["test-failures"].observed == 1
+    assert gates["completion"].passed is True
+    payload = report.to_dict()
+    assert payload["overall"] == "failed"
+    assert payload["complete"] is False
+    serialized_gates = {gate["name"]: gate for gate in payload["gates"]}
+    assert serialized_gates["test-failures"]["passed"] is False
+    assert serialized_gates["test-failures"]["observed"] == 1
+    assert serialized_gates["completion"]["passed"] is True
+    execution_stage = next(
+        stage for stage in payload["stages"] if stage["name"] == "execution"
+    )
+    assert execution_stage["status"] == "failed"
+    assert execution_stage["data"]["exit_code"] == 1
+    assert execution_stage["data"]["counts"] == {
+        "error": 0,
+        "failed": 1,
+        "passed": 0,
+        "skipped": 0,
+        "xfail": 0,
+        "xpass": 0,
+    }
+    assert json.loads(json.dumps(payload, sort_keys=True)) == payload

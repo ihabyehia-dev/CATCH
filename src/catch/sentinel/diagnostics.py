@@ -526,7 +526,9 @@ def render_text(report: DiagnosticReport) -> str:
         f"tests: passed={report.summary.get('passed', 0)} "
         f"failed={report.summary.get('failed', 0)} "
         f"error={report.summary.get('error', 0)} "
-        f"skipped={report.summary.get('skipped', 0)}",
+        f"skipped={report.summary.get('skipped', 0)} "
+        f"xfail={report.summary.get('xfail', 0)} "
+        f"xpass={report.summary.get('xpass', 0)}",
         f"diagnostics: {len(report.items)} in {len(report.groups)} group(s)",
     ]
     if report.error:

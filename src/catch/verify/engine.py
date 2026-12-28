@@ -95,13 +95,22 @@ def _status_from_execution(
             StageStatus.FAILED,
             f"{failed} failed and {errors} error records reported",
         )
+    executed = (
+        counts.get("passed", 0)
+        + counts.get("skipped", 0)
+        + counts.get("xfail", 0)
+        + counts.get("xpass", 0)
+    )
     if exit_code == 0:
-        if counts.get("passed", 0) + counts.get("skipped", 0) > 0:
+        if executed > 0:
             return StageStatus.PASSED, (
-                f"{counts.get('passed', 0)} passed, {counts.get('skipped', 0)} skipped"
+                f"{counts.get('passed', 0)} passed, "
+                f"{counts.get('skipped', 0)} skipped, "
+                f"{counts.get('xfail', 0)} xfailed, "
+                f"{counts.get('xpass', 0)} xpassed"
             )
         return StageStatus.INCONCLUSIVE, "no tests were collected or executed"
-    if exit_code == 5 or counts.get("passed", 0) + counts.get("skipped", 0) == 0:
+    if exit_code == 5 or executed == 0:
         return StageStatus.INCONCLUSIVE, "no tests were collected"
     return StageStatus.FAILED, f"pytest exited with code {exit_code}"
 
@@ -123,7 +132,9 @@ def _run_evidence(
             trusted_local=options.trusted_local,
             python_executable=options.python_executable,
         )
-        counts = dict.fromkeys(("passed", "failed", "skipped", "error"), 0)
+        counts = dict.fromkeys(
+            ("passed", "failed", "skipped", "error", "xfail", "xpass"), 0
+        )
         tests: list[TestCase] = []
         collection_errors = 0
         for record in coverage.tests:
@@ -211,6 +222,7 @@ def _coverage_data(coverage: CoverageResult) -> dict[str, Any]:
         "report_complete": coverage.report_complete,
         "error": coverage.error,
         "percent": coverage.percent,
+        "sources": list(coverage.sources),
         "files": [item.to_dict() for item in coverage.files],
         "tests": list(coverage.tests),
         "test_files": {key: list(value) for key, value in coverage.test_files},

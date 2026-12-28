@@ -47,6 +47,8 @@ See [Docker pytest integration](pytest-docker.md), [Scope](scope.md) and the [pi
 - Dependencies must be available in the selected environment; do not automatically install arbitrary packages or allow arbitrary images to make a test succeed.
 - Output truncation, timeouts and infrastructure failures can make structured results incomplete. Test outcomes and coverage are separate signals.
 - Test-generated reports are untrusted data. A SHA-256 Lens envelope identifies its canonical JSON analysis report, not the entire repository or an authenticated execution result.
+- Snapshot credential/secret exclusions are filename-based defense in depth. Renamed, encoded, inline or otherwise unusual secret files may still be copied; exclude or sanitize sensitive workspace content before executing untrusted tests. Local execution has access to the host filesystem outside the snapshot.
+- Forge's pinned-directory and post-write checks narrow concurrent filesystem race windows, but they are not a complete defense against a hostile process with the same or higher privileges, kernel/filesystem bugs or non-cooperating network/shared filesystems. Windows no-clobber and overwrite backup safety require hard-link support on the destination volume; when unavailable, writes fail safely.
 
 ## Phase 5–11 security controls
 
@@ -65,8 +67,17 @@ See [Docker pytest integration](pytest-docker.md), [Scope](scope.md) and the [pi
   pure-body interpreter and never executes inspected repository modules. Its
   outputs are review-required candidates labelled by derivation kind. Writing
   is opt-in (`--write`), restricted to `tests/generated/`, path-validated,
-  collision-checked, symlink-checked and atomic. `--validate` only runs through
-  the existing Runtime backend (local requires `--trust-local`).
+  collision-checked, symlink/reparse-checked and atomic. The destination parent
+  chain is pinned during writing (POSIX directory fds using `O_NOFOLLOW` and
+  `O_DIRECTORY` with handle-relative mkdir/open/stat/link/replace/unlink;
+  Windows Win32 directory handles opened without `FILE_SHARE_DELETE` that reject
+  symbolic links, junctions and other reparse points). Path identity is checked
+  before and after commit; new files use no-clobber hard links from a private
+  temporary file, and explicit overwrite replaces a regular file only after a
+  backup link is created so failed post-write checks can restore the original.
+  If backup or safe commit cannot be completed, the write fails without
+  overwriting the existing file. `--validate` only runs through the existing
+  Runtime backend (local requires `--trust-local`).
 
 ### Runtime, Scope and Mutator
 
@@ -75,6 +86,17 @@ See [Docker pytest integration](pytest-docker.md), [Scope](scope.md) and the [pi
   and requires explicit `--trust-local`/`trusted_local=True`; it is **not a
   sandbox**. `DockerBackend` retains existing container restrictions when a
   Docker engine and restricted image are available.
+- Workspace snapshots skip symlinks and Windows junctions/reparse points and
+  exclude common credential and secret paths by filename/directory, including
+  `.env*`, `.envrc`, `.flaskenv`, `.pypirc`, `.npmrc`, `.yarnrc.yml`, `.netrc`,
+  `.git-credentials`, `.pgpass`, `.my.cnf`, `.vault-token`, `.ssh`, `.aws`,
+  `.docker`, `.gnupg`, `.kube`, `.azure`, `.gcloud`, `.terraform.d`, private
+  key/keystore/archive suffixes (`.pem`, `.key`, `.p12`, `.pfx`, `.p8`, `.ppk`,
+  `.jks`, `.keystore`, `.kdbx`), SSH private key names (`id_rsa`, `id_dsa`,
+  `id_ecdsa`, `id_ed25519`), Terraform state/vars, and credential/secret-like
+  data filenames such as `credentials.json`, `service-account.json` and
+  `secrets.yaml`. Python source, test and ordinary configuration files are
+  preserved. Snapshot entry and byte budgets still apply to copied content.
 - Scope runs instrumented pytest through the selected Runtime backend and
   returns bounded structured results; incomplete execution never becomes a
   passing report.

@@ -54,7 +54,14 @@ def test_pytest_docker_collects_outcomes(
     )
     result = run_pytest(docker_pytest, tmp_path, args=("-q", "-p", "no:cacheprovider"))
     assert result.report_complete, (result.error, result.execution.stderr)
-    assert result.counts == {"passed": 1, "failed": 1, "skipped": 1, "error": 1}
+    assert result.counts == {
+        "passed": 1,
+        "failed": 1,
+        "skipped": 1,
+        "error": 1,
+        "xfail": 0,
+        "xpass": 0,
+    }
     assert result.execution.outcome == ExecutionOutcome.FAILED
     assert result.execution.backend == "docker"
 

@@ -5,7 +5,9 @@ Scope's single execution yields both test cases and coverage, avoiding duplicate
 execution of potentially stateful tests. Output is versioned JSON by default.
 
 ```shell
-catch run . --backend docker --source src --pytest-arg=-q
+catch run . --backend docker --pytest-arg=-q
+catch run . --backend local --trust-local --python python --pytest-arg=-q
+# Optional explicit override; omit --source to auto-detect production code
 catch run . --backend local --trust-local --python python --source src
 ```
 
@@ -18,7 +20,9 @@ The JSON report contains `schema_version`, `project`, `backend`, `analysis`,
 `coverage`, `complete`, `tests_passed`, and separate stage `errors`. A failed
 pytest assertion can coexist with complete coverage. `tests_passed` is `null`
 when coverage collection did not produce a valid report. The `coverage` object
-includes per-test results and per-file executable, missing and covered lines.
+includes per-test results, the resolved `sources` list and per-file executable,
+missing and covered lines. Omitting `source` auto-detects production roots and
+excludes test files; an explicit source override is honored unchanged.
 
 Exit codes: 0 for complete successful analysis and tests; 2 for invalid options
 or missing local authorization; 3 for invalid project paths; 4 for failed tests,

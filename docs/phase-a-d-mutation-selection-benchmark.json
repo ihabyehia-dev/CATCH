@@ -1,0 +1,35 @@
+{
+  "repeats": 3,
+  "test_pairs": 12,
+  "full_seconds": [
+    1.1392581000000064,
+    1.2509134000010818,
+    1.0767704999998386
+  ],
+  "optimized_seconds": [
+    1.013693400000193,
+    0.9677160999999614,
+    0.9875702999997884
+  ],
+  "full_median_seconds": 1.1393,
+  "optimized_median_seconds": 0.9876,
+  "median_speedup_percent": 13.31,
+  "executed_tests": [
+    {
+      "full": 24,
+      "selected": 2,
+      "selection_mode": "optimized"
+    },
+    {
+      "full": 24,
+      "selected": 2,
+      "selection_mode": "optimized"
+    },
+    {
+      "full": 24,
+      "selected": 2,
+      "selection_mode": "optimized"
+    }
+  ],
+  "note": "Restricted literal-only microdomain; not representative of arbitrary pytest projects"
+}

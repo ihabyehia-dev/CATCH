@@ -180,6 +180,8 @@ class TestsSummary:
     passed: int = 0
     failed: int = 0
     skipped: int = 0
+    xfail: int = 0
+    xpass: int = 0
     errors: int = 0
     collection_errors: int = 0
     report_complete: bool = False
@@ -194,6 +196,8 @@ class TestsSummary:
             "passed": self.passed,
             "failed": self.failed,
             "skipped": self.skipped,
+            "xfail": self.xfail,
+            "xpass": self.xpass,
             "errors": self.errors,
             "collection_errors": self.collection_errors,
             "report_complete": self.report_complete,
@@ -209,6 +213,7 @@ class CoverageSummary:
     percent: float | None = None
     reason: str = ""
     files_measured: int = 0
+    sources: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -217,6 +222,7 @@ class CoverageSummary:
             "percent": self.percent,
             "reason": self.reason,
             "files_measured": self.files_measured,
+            "sources": list(self.sources),
         }
 
 
@@ -599,6 +605,8 @@ def _tests_summary(
         passed=_int_value(counts, "passed"),
         failed=_int_value(counts, "failed"),
         skipped=_int_value(counts, "skipped"),
+        xfail=_int_value(counts, "xfail"),
+        xpass=_int_value(counts, "xpass"),
         errors=_int_value(counts, "error"),
         collection_errors=_int_value(data, "collection_errors"),
         report_complete=data.get("report_complete") is True,
@@ -660,6 +668,12 @@ def _coverage_summary(
     data = _stage_data(stage)
     raw_files = data.get("files")
     files_measured = len(raw_files) if isinstance(raw_files, list) else 0
+    raw_sources = data.get("sources")
+    sources = (
+        tuple(item for item in raw_sources if isinstance(item, str))
+        if isinstance(raw_sources, list)
+        else ()
+    )
     if stage.status is StageStatus.PASSED:
         raw_percent = data.get("percent")
         if isinstance(raw_percent, (int, float)) and not isinstance(raw_percent, bool):
@@ -667,16 +681,19 @@ def _coverage_summary(
                 status="measured",
                 percent=float(raw_percent),
                 files_measured=files_measured,
+                sources=sources,
             )
         return CoverageSummary(
             status="not-measured",
             reason="no executable project lines were measured",
             files_measured=files_measured,
+            sources=sources,
         )
     return CoverageSummary(
         status="not-measured",
         reason=stage.error or stage.summary or "coverage report is incomplete",
         files_measured=files_measured,
+        sources=sources,
     )
 
 
@@ -1111,6 +1128,8 @@ def render_quickstart_text(report: QuickstartReport) -> str:
             f"  Line coverage: {_format_percent(coverage.percent)} "
             f"({coverage.files_measured} {suffix} measured)"
         )
+        if coverage.sources:
+            lines.append("  Source: " + _safe_text(", ".join(coverage.sources)))
     else:
         lines.append("  Coverage: Not measured")
         if coverage.reason:

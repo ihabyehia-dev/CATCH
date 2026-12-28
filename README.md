@@ -112,7 +112,7 @@ catch run . --backend local --trust-local --python python --source src
 
 **Local execution runs target code directly on the host.** Use it only for trusted repositories, and provide the appropriate Python interpreter and dependencies. No project-specific dependencies are installed automatically at execution time. Adjust the example source path and pytest arguments for the target repository.
 
-The default pipeline output is JSON. It distinguishes analysis and execution errors, whether the report is complete, and whether tests passed. Coverage collection and structured test results come from the same instrumented run, and partial results can be preserved when a stage fails.
+The default pipeline output is JSON. It distinguishes analysis and execution errors, whether the report is complete, and whether tests passed. Coverage collection and structured test results come from the same instrumented run, and partial results can be preserved when a stage fails. Omitting `--source` auto-detects production code (for example `src/`, root packages or top-level modules) and reports test files separately; passing `--source` always uses that explicit path.
 
 See the [end-to-end guide](docs/end-to-end.md) for output fields, exit codes and constraints.
 
@@ -220,7 +220,7 @@ CATCH treats test execution as more sensitive than source inspection.
 
 - Static Lens analysis inspects repository files without executing them.
 - The Docker runtime applies an image allowlist, network isolation, non-root execution, workspace access restrictions and execution resource limits.
-- Docker execution uses a bounded disposable workspace snapshot. Trusted local execution does not provide the same isolation.
+- Docker execution uses a bounded disposable workspace snapshot that skips links and common credential/secret files by filename (defense in depth, not a content scanner). Trusted local execution does not provide the same isolation.
 - The local backend requires explicit trust authorization and is not a sandbox.
 - Dependency installation is not performed automatically during execution.
 - Timeouts and resource restrictions reduce risk; they do not constitute a guarantee that arbitrary untrusted code is safe.

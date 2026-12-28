@@ -41,6 +41,13 @@ See also [pytest integration](pytest-integration.md), [Docker execution](pytest-
   argument counts.
 - Generation writes only under `tests/generated/`; there is no automatic
   deletion/pruning of stale generated files, and `--overwrite` is explicit.
+- Writes pin the destination parent chain and verify path identity before and
+  after commit, but filesystem race protection cannot be absolute against a
+  hostile process with equal or higher privileges, kernel/filesystem bugs or
+  non-cooperating network filesystems. Windows no-clobber writes and overwrite
+  backup safety require hard-link support; unsupported volumes fail safely.
+  If restoring a backup fails after a post-write check, the backup temporary
+  may be retained instead of risking data loss.
 - Validation executes generated tests via Runtime and therefore has all runtime
   backend limitations (trusted local or available Docker).
 
@@ -70,6 +77,12 @@ See also [pytest integration](pytest-integration.md), [Docker execution](pytest-
   can still have external side effects (network/filesystem outside the
   snapshot) when executed through trusted local or an insufficiently restricted
   backend. Snapshot copying also has explicit byte/entry limits.
+- Snapshot credential/secret exclusion is filename-based defense in depth
+  (common `.env*`, package-manager/cloud credential paths, private-key
+  suffixes, SSH key names, credential/secret data filenames and Terraform
+  state). Arbitrarily named, encoded, inline or unusual secret files can still
+  be copied; symlinks and junctions are skipped rather than followed. It is not
+  a content scanner or a guarantee that snapshots contain no secrets.
 
 ### Intelligence
 
@@ -90,6 +103,10 @@ See also [pytest integration](pytest-integration.md), [Docker execution](pytest-
   defects are found or replace CI/review. Optional coverage is line coverage
   only (not branch/path), and coverage/mutation scores can be incomplete or
   unavailable; missing evidence never passes a gate.
+- Default coverage source detection is a heuristic over common Python layouts
+  (`src/`, root packages, top-level production modules). Nonstandard layouts
+  may need an explicit `--source`; explicit overrides are not filtered to hide
+  test files.
 - Selection integration is fail-closed and uses conservative Git impact logic;
   it is not proof that excluded tests are safe. Without Git, selection reports
   infrastructure error and CLI exit 5.

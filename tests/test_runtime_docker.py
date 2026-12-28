@@ -118,6 +118,61 @@ def test_docker_image_policy() -> None:
         DockerBackend(image="unknown-image")
 
 
+def test_docker_command_uses_explicit_utf8_replacement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    class Completed:
+        returncode = 0
+        stdout = "\ufffd"
+        stderr = ""
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return Completed()
+
+    monkeypatch.setattr("catch.runtime.backends.docker.subprocess.run", fake_run)
+
+    result = DockerBackend()._docker("version")
+
+    assert result.stdout == "\ufffd"
+    kwargs = captured["kwargs"]
+    assert isinstance(kwargs, dict)
+    assert kwargs["text"] is True
+    assert kwargs["encoding"] == "utf-8"
+    assert kwargs["errors"] == "replace"
+
+
+def test_docker_initialization_failure_decodes_invalid_bytes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_run(command, **kwargs):
+        return subprocess.CompletedProcess(command, 1, b"", b"\xffbroken")
+
+    monkeypatch.setattr("catch.runtime.backends.docker.subprocess.run", fake_run)
+
+    with pytest.raises(RuntimeError) as excinfo:
+        DockerBackend()._initialize_volume("volume", "container")
+
+    assert "\ufffdbroken" in str(excinfo.value)
+
+
+def test_docker_preparation_failure_decodes_invalid_bytes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_run(command, **kwargs):
+        return subprocess.CompletedProcess(command, 1, b"", b"\x80failed")
+
+    monkeypatch.setattr("catch.runtime.backends.docker.subprocess.run", fake_run)
+
+    with TemporaryFile() as archive, pytest.raises(RuntimeError) as excinfo:
+        DockerBackend()._prepare_volume("volume", "container", archive)
+
+    assert "\ufffdfailed" in str(excinfo.value)
+
+
 def test_docker_execution(
     backend: DockerBackend,
     tmp_path: Path,
