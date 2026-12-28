@@ -76,6 +76,81 @@ def test_truncation(tmp_path: Path) -> None:
     assert "truncated" in result.error
 
 
+@pytest.mark.parametrize(
+    ("stderr", "expected"),
+    [
+        (
+            "CATCH_PYTEST_INTERNAL_ERROR: ValueError",
+            "Pytest initialization failed (ValueError); no structured report received",
+        ),
+        (
+            "CATCH_PYTEST_INTERNAL_ERROR: ValueError('secret-token')",
+            "Pytest initialization failed (ValueError); no structured report received",
+        ),
+        (
+            "CATCH_PYTEST_INTERNAL_ERROR: RuntimeError('secret-token')",
+            "Pytest initialization failed (internal error); no structured report received",
+        ),
+        (
+            "secret-token",
+            "No valid structured pytest report received",
+        ),
+    ],
+)
+def test_missing_report_diagnostics_are_safe(
+    tmp_path: Path,
+    stderr: str,
+    expected: str,
+) -> None:
+    class Backend:
+        def execute(self, request):
+            return ExecutionResult(
+                outcome=ExecutionOutcome.FAILED,
+                exit_code=6,
+                stderr=stderr,
+            )
+
+    result = run_pytest(Backend(), tmp_path)
+
+    assert not result.report_complete
+    assert result.error == expected
+    assert "secret-token" not in result.error
+    assert result.execution.exit_code == 6
+
+
+@pytest.mark.parametrize(
+    "option",
+    ["python_files", "python_classes"],
+)
+def test_pytest_invalid_ini_type_produces_safe_diagnostic(
+    tmp_path: Path,
+    option: str,
+) -> None:
+    (tmp_path / "test_example.py").write_text(
+        "def test_example(): assert True\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "conftest.py").write_text(
+        "def pytest_addoption(parser):\n"
+        f"    parser.addini('{option}', 'invalid type', type='')\n",
+        encoding="utf-8",
+    )
+
+    result = run_pytest(
+        LocalBackend(),
+        tmp_path,
+        trusted_local=True,
+        python_executable=sys.executable,
+        args=("-q", "-p", "no:cacheprovider"),
+    )
+
+    assert not result.report_complete
+    assert result.execution.exit_code == 6
+    assert result.error == (
+        "Pytest initialization failed (ValueError); no structured report received"
+    )
+
+
 @pytest.mark.parametrize("payload", ["", "bad", "\nCATCH_PYTEST_REPORT_END_V1"])
 def test_invalid_envelope(payload: str) -> None:
     assert _decode(payload) is None

@@ -1,6 +1,6 @@
 """Pytest adapter, independent from CATCH's execution backends.
 
-The child process emits a bounded, versioned JSON envelope on stdout.  The
+The child process emits a bounded, versioned JSON envelope on stdout. The
 parent never interprets pytest's human-readable terminal output as test data.
 """
 
@@ -21,8 +21,10 @@ from catch.runtime.models import ExecutionBudget, ExecutionRequest, ExecutionRes
 _SCHEMA = 1
 _START = "CATCH_PYTEST_REPORT_START_V1"
 _END = "CATCH_PYTEST_REPORT_END_V1"
+_INTERNAL_ERROR = "CATCH_PYTEST_INTERNAL_ERROR:"
+_GENERIC_MISSING_REPORT = "No valid structured pytest report received"
 
-# Runs inside the target interpreter.  A plugin object is passed directly to
+# Runs inside the target interpreter. A plugin object is passed directly to
 # pytest.main so the target does not need the CATCH package installed.
 _CHILD = r"""
 import json
@@ -78,7 +80,10 @@ collector = Collector()
 try:
     code = int(pytest.main(sys.argv[1:], plugins=[collector]))
 except BaseException as exc:
-    print("CATCH_PYTEST_INTERNAL_ERROR: " + repr(exc), file=sys.stderr)
+    # Do not emit exception messages, paths, or arbitrary exception text.
+    # Use a fixed category for diagnostic reporting.
+    category = "ValueError" if isinstance(exc, ValueError) else "internal error"
+    print("CATCH_PYTEST_INTERNAL_ERROR: " + category, file=sys.stderr)
     sys.exit(6)
 
 payload = {"schema_version": 1, "exit_code": code,
@@ -185,6 +190,30 @@ def _decode(stdout: str) -> tuple[tuple[TestCase, ...], int] | None:
         return None
 
 
+def _missing_report_error(execution: ExecutionResult) -> str:
+    """Return a safe diagnostic without copying untrusted stderr."""
+    stderr = execution.stderr
+
+    if "CATCH_PYTEST_MISSING" in stderr:
+        return "pytest is not installed in the execution environment"
+
+    if _INTERNAL_ERROR in stderr:
+        diagnostic = stderr.split(_INTERNAL_ERROR, 1)[1].strip()
+
+        # Support both the new fixed-category format and the legacy
+        # exception-repr format without exposing exception messages.
+        if diagnostic == "ValueError" or diagnostic.startswith("ValueError("):
+            category = "ValueError"
+        else:
+            category = "internal error"
+
+        return (
+            f"Pytest initialization failed ({category}); no structured report received"
+        )
+
+    return _GENERIC_MISSING_REPORT
+
+
 def run_pytest(
     backend: ExecutionBackend,
     root: Path,
@@ -224,12 +253,7 @@ def run_pytest(
         )
     decoded = _decode(execution.stdout)
     if decoded is None:
-        error = (
-            "pytest is not installed in the execution environment"
-            if "CATCH_PYTEST_MISSING" in execution.stderr
-            else "No valid structured pytest report received"
-        )
-        return PytestResult(execution, error=error)
+        return PytestResult(execution, error=_missing_report_error(execution))
     tests, code = decoded
     if execution.exit_code != code:
         return PytestResult(execution, error="Pytest exit code does not match report")
