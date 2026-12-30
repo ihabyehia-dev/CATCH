@@ -30,8 +30,14 @@ def test_model_list_excludes_unapproved_agent_alias():
 
 def test_ollama_status_only_lists_supported_models(monkeypatch):
     def mocked_urlopen(*args, **kwargs):
-        return _fake_urlopen({"models": [{"name": model} for model in
-            ["gpt-oss:20b", "gpt-oss-agent:20b", "qwen3-coder:30b"]]})
+        return _fake_urlopen(
+            {
+                "models": [
+                    {"name": model}
+                    for model in ["gpt-oss:20b", "gpt-oss-agent:20b", "qwen3-coder:30b"]
+                ]
+            }
+        )
 
     monkeypatch.setattr(urllib.request, "urlopen", mocked_urlopen)
     with TestClient(server.app) as client:
@@ -51,13 +57,26 @@ def test_empty_visible_answer_is_retried_once(monkeypatch):
         payload = json.loads(req.data)
         requests.append(payload)
         if len(requests) == 1:
-            return _fake_urlopen({"message": {"content": "", "thinking": "more reasoning"}, "done_reason": "length"})
-        return _fake_urlopen({"message": {"content": "## Root Causes\nROUND_HALF_EVEN"}, "done_reason": "stop"})
+            return _fake_urlopen(
+                {
+                    "message": {"content": "", "thinking": "more reasoning"},
+                    "done_reason": "length",
+                }
+            )
+        return _fake_urlopen(
+            {
+                "message": {"content": "## Root Causes\nROUND_HALF_EVEN"},
+                "done_reason": "stop",
+            }
+        )
 
     monkeypatch.setattr(server, "ai_chat_status", status)
     monkeypatch.setattr(urllib.request, "urlopen", mocked_urlopen)
     with TestClient(server.app) as client:
-        result = client.post("/api/ai/chat", json={"model": "gpt-oss:20b", "message": "Explain Decimal rounding"})
+        result = client.post(
+            "/api/ai/chat",
+            json={"model": "gpt-oss:20b", "message": "Explain Decimal rounding"},
+        )
     assert result.status_code == 200, result.text
     assert "Root Causes" in result.json()["reply"]
     assert len(requests) == 2
@@ -72,24 +91,34 @@ def test_unsupported_model_is_rejected_without_ollama_request(monkeypatch):
 
     monkeypatch.setattr(server, "ai_chat_status", status)
     with TestClient(server.app) as client:
-        result = client.post("/api/ai/chat", json={"model": "gpt-oss-agent:20b", "message": "Hello"})
+        result = client.post(
+            "/api/ai/chat", json={"model": "gpt-oss-agent:20b", "message": "Hello"}
+        )
     assert result.status_code == 400
 
 
 def test_qwen_is_used_without_gpt_oss_thinking_setting(monkeypatch):
     async def status():
-        return {"available": True, "ollama_running": True, "models": ["qwen3-coder:30b"]}
+        return {
+            "available": True,
+            "ollama_running": True,
+            "models": ["qwen3-coder:30b"],
+        }
 
     sent = []
 
     def mocked_urlopen(req, timeout):
         sent.append(json.loads(req.data))
-        return _fake_urlopen({"message": {"content": "Qwen response"}, "done_reason": "stop"})
+        return _fake_urlopen(
+            {"message": {"content": "Qwen response"}, "done_reason": "stop"}
+        )
 
     monkeypatch.setattr(server, "ai_chat_status", status)
     monkeypatch.setattr(urllib.request, "urlopen", mocked_urlopen)
     with TestClient(server.app) as client:
-        result = client.post("/api/ai/chat", json={"model": "qwen3-coder:30b", "message": "Hi"})
+        result = client.post(
+            "/api/ai/chat", json={"model": "qwen3-coder:30b", "message": "Hi"}
+        )
     assert result.status_code == 200
     assert sent[0]["think"] is False
     assert result.json()["model"] == "qwen3-coder:30b"
@@ -102,10 +131,20 @@ def test_all_failures_are_in_single_bounded_context(tmp_path, monkeypatch):
     source.mkdir(parents=True)
     (source / "ledger.py").write_text("from decimal import Decimal\n", encoding="utf-8")
     failures = [
-        {"nodeid": f"test_ledger.py::test_bug_{index}", "outcome": "failed", "message": f"AssertionError: bug {index}"}
+        {
+            "nodeid": f"test_ledger.py::test_bug_{index}",
+            "outcome": "failed",
+            "message": f"AssertionError: bug {index}",
+        }
         for index in range(15)
     ]
-    job = {"job_id": jid, "project_id": pid, "kind": "pytest", "status": "error", "report": {"tests": failures}}
+    job = {
+        "job_id": jid,
+        "project_id": pid,
+        "kind": "pytest",
+        "status": "error",
+        "report": {"tests": failures},
+    }
     monkeypatch.setattr(server, "PROJECTS_DIR", projects_dir)
     monkeypatch.setattr(server, "PROJECTS", {pid: {"project_id": pid}})
     monkeypatch.setattr(server, "JOBS", {jid: job})

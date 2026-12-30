@@ -100,23 +100,62 @@ def detect_frameworks(root: Path) -> tuple[FrameworkDetection, ...]:
             for framework in ("vitest", "jest"):
                 if framework in deps and isinstance(deps[framework], str):
                     found[framework] = FrameworkDetection(
-                        framework, "javascript/typescript", f"package.json:{framework}", True
+                        framework,
+                        "javascript/typescript",
+                        f"package.json:{framework}",
+                        True,
                     )
             scripts = data.get("scripts")
             test_script = scripts.get("test") if isinstance(scripts, dict) else None
             if isinstance(test_script, str) and len(test_script) <= 2048:
                 for framework in ("vitest", "jest"):
-                    if re.search(r"(?:^|[\s/&])" + framework + r"(?:$|[\s;/-])", test_script):
-                        found.setdefault(framework, FrameworkDetection(framework, "javascript/typescript", "package.json:scripts.test", True))
+                    if re.search(
+                        r"(?:^|[\s/&])" + framework + r"(?:$|[\s;/-])", test_script
+                    ):
+                        found.setdefault(
+                            framework,
+                            FrameworkDetection(
+                                framework,
+                                "javascript/typescript",
+                                "package.json:scripts.test",
+                                True,
+                            ),
+                        )
             if isinstance(data.get("jest"), dict):
-                found.setdefault("jest", FrameworkDetection("jest", "javascript/typescript", "package.json:jest", True))
+                found.setdefault(
+                    "jest",
+                    FrameworkDetection(
+                        "jest", "javascript/typescript", "package.json:jest", True
+                    ),
+                )
     for framework, names in (
-        ("vitest", ("vitest.config.ts", "vitest.config.js", "vitest.config.mts", "vitest.config.mjs", "vitest.workspace.ts")),
-        ("jest", ("jest.config.js", "jest.config.ts", "jest.config.cjs", "jest.config.mjs", "jest.config.json")),
+        (
+            "vitest",
+            (
+                "vitest.config.ts",
+                "vitest.config.js",
+                "vitest.config.mts",
+                "vitest.config.mjs",
+                "vitest.workspace.ts",
+            ),
+        ),
+        (
+            "jest",
+            (
+                "jest.config.js",
+                "jest.config.ts",
+                "jest.config.cjs",
+                "jest.config.mjs",
+                "jest.config.json",
+            ),
+        ),
     ):
         for name in names:
             if (root / name).is_file() and not (root / name).is_symlink():
-                found.setdefault(framework, FrameworkDetection(framework, "javascript/typescript", name, True))
+                found.setdefault(
+                    framework,
+                    FrameworkDetection(framework, "javascript/typescript", name, True),
+                )
                 break
     if _safe_metadata(root, "go.mod") is not None:
         found["go"] = FrameworkDetection("go", "go", "go.mod", True)
@@ -125,7 +164,9 @@ def detect_frameworks(root: Path) -> tuple[FrameworkDetection, ...]:
     if _safe_metadata(root, "Cargo.toml") is not None:
         found["cargo"] = FrameworkDetection("cargo", "rust", "Cargo.toml", False)
     if any(_safe_metadata(root, p) is not None for p in ("pytest.ini", "conftest.py")):
-        found["pytest"] = FrameworkDetection("pytest", "python", "pytest.ini/conftest.py", True)
+        found["pytest"] = FrameworkDetection(
+            "pytest", "python", "pytest.ini/conftest.py", True
+        )
     elif (pyproject := _safe_metadata(root, "pyproject.toml")) is not None and (
         "pytest" in pyproject or "[tool.pytest" in pyproject
     ):
@@ -133,7 +174,9 @@ def detect_frameworks(root: Path) -> tuple[FrameworkDetection, ...]:
     return tuple(found[k] for k in sorted(found))
 
 
-def _fail(framework: str, language: str, execution: ExecutionResult, error: str) -> FrameworkResult:
+def _fail(
+    framework: str, language: str, execution: ExecutionResult, error: str
+) -> FrameworkResult:
     return FrameworkResult(framework, language, execution, error=error)
 
 
@@ -152,9 +195,18 @@ def _parse_js_json(raw: object) -> tuple[TestCase, ...]:
     if len(suites) > MAX_TEST_CASES:
         raise ValueError("Too many suites")
     tests: list[TestCase] = []
-    statuses = {"passed": "passed", "failed": "failed", "pending": "skipped", "skipped": "skipped", "disabled": "skipped", "todo": "skipped"}
+    statuses = {
+        "passed": "passed",
+        "failed": "failed",
+        "pending": "skipped",
+        "skipped": "skipped",
+        "disabled": "skipped",
+        "todo": "skipped",
+    }
     for suite in suites:
-        if not isinstance(suite, dict) or not isinstance(suite.get("assertionResults"), list):
+        if not isinstance(suite, dict) or not isinstance(
+            suite.get("assertionResults"), list
+        ):
             raise ValueError("Malformed JavaScript test suite")
         filename = str(suite.get("name") or "unknown").replace("\\", "/")
         if filename.startswith("/workspace/"):
@@ -173,12 +225,18 @@ def _parse_js_json(raw: object) -> tuple[TestCase, ...]:
             if not isinstance(title, str) or not title:
                 raise ValueError("Missing assertion name")
             duration_ms = assertion.get("duration")
-            seconds = float(duration_ms) / 1000 if isinstance(duration_ms, (int, float)) else 0.0
+            seconds = (
+                float(duration_ms) / 1000
+                if isinstance(duration_ms, (int, float))
+                else 0.0
+            )
             messages = assertion.get("failureMessages") or []
             if not isinstance(messages, list):
                 raise ValueError("Malformed failure messages")
             message = "\n".join(item for item in messages[:3] if isinstance(item, str))
-            tests.append(_safe_case(f"{filename}::{title}", statuses[original], seconds, message))
+            tests.append(
+                _safe_case(f"{filename}::{title}", statuses[original], seconds, message)
+            )
             if len(tests) > MAX_TEST_CASES:
                 raise ValueError("Too many test cases")
     total = raw.get("numTotalTests")
@@ -223,7 +281,15 @@ def _parse_go_json(stdout: str) -> tuple[TestCase, ...]:
             raise ValueError("Oversized Go event")
         event = json.loads(line)
         if not isinstance(event, dict) or event.get("Action") not in (
-            "start", "run", "pause", "cont", "pass", "fail", "skip", "output", "bench"
+            "start",
+            "run",
+            "pause",
+            "cont",
+            "pass",
+            "fail",
+            "skip",
+            "output",
+            "bench",
         ):
             raise ValueError("Unexpected Go test event")
         package = event.get("Package")
@@ -240,11 +306,17 @@ def _parse_go_json(stdout: str) -> tuple[TestCase, ...]:
         if not isinstance(name, str) or not name or len(name) > 1500:
             raise ValueError("Invalid Go test name")
         key = (package, name)
-        record = latest.setdefault(key, {"outcome": None, "duration": 0.0, "messages": []})
+        record = latest.setdefault(
+            key, {"outcome": None, "duration": 0.0, "messages": []}
+        )
         if action in ("pass", "fail", "skip"):
-            record["outcome"] = {"pass": "passed", "fail": "failed", "skip": "skipped"}[action]
+            record["outcome"] = {"pass": "passed", "fail": "failed", "skip": "skipped"}[
+                action
+            ]
             elapsed = event.get("Elapsed", 0)
-            record["duration"] = float(elapsed) if type(elapsed) in (float, int) else 0.0
+            record["duration"] = (
+                float(elapsed) if type(elapsed) in (float, int) else 0.0
+            )
         if action == "output" and len(record["messages"]) < 8:
             message = event.get("Output")
             if isinstance(message, str):
@@ -256,12 +328,27 @@ def _parse_go_json(stdout: str) -> tuple[TestCase, ...]:
     if any(item["outcome"] is None for item in latest.values()):
         raise ValueError("Go test events incomplete")
     tests = [
-        _safe_case(f"{package}::{name}", data["outcome"], data["duration"], "".join(data["messages"]))
+        _safe_case(
+            f"{package}::{name}",
+            data["outcome"],
+            data["duration"],
+            "".join(data["messages"]),
+        )
         for (package, name), data in latest.items()
     ]
     for package in sorted(package_failure):
-        if not any(key[0] == package and data["outcome"] == "failed" for key, data in latest.items()):
-            tests.append(_safe_case(f"package:{package}", "error", 0.0, "Go package failed outside a reported test"))
+        if not any(
+            key[0] == package and data["outcome"] == "failed"
+            for key, data in latest.items()
+        ):
+            tests.append(
+                _safe_case(
+                    f"package:{package}",
+                    "error",
+                    0.0,
+                    "Go package failed outside a reported test",
+                )
+            )
     return tuple(tests)
 
 
@@ -280,36 +367,79 @@ def run_framework(
     if framework not in detected:
         raise ValueError("Selected framework was not detected in project metadata")
     language = detected[framework].language
-    budget = budget or ExecutionBudget(timeout_seconds=120.0, max_output_bytes=8_388_608)
+    budget = budget or ExecutionBudget(
+        timeout_seconds=120.0, max_output_bytes=8_388_608
+    )
     if framework in ("vitest", "jest"):
         driver = Path(__file__).with_name("js_driver.js").read_text(encoding="utf-8")
         argv = ("node", "-e", driver, framework)
     else:
         argv = ("go", "test", "-json", "./...")
-    execution = backend.execute(ExecutionRequest(
-        root=root, argv=argv, budget=budget, trusted_local=trusted_local
-    ))
+    execution = backend.execute(
+        ExecutionRequest(
+            root=root, argv=argv, budget=budget, trusted_local=trusted_local
+        )
+    )
     if execution.output_truncated:
-        return _fail(framework, language, execution, "Execution output truncated; report incomplete")
+        return _fail(
+            framework,
+            language,
+            execution,
+            "Execution output truncated; report incomplete",
+        )
     if execution.outcome not in (ExecutionOutcome.SUCCESS, ExecutionOutcome.FAILED):
-        return _fail(framework, language, execution, "Execution did not complete normally")
+        return _fail(
+            framework, language, execution, "Execution did not complete normally"
+        )
     if framework in ("vitest", "jest"):
         decoded = _decode_js(execution.stdout)
         if decoded is None:
             if "CATCH_FRAMEWORK_TOOLCHAIN_MISSING" in execution.stderr:
-                return _fail(framework, language, execution, f"{framework} is not installed in the approved execution environment")
+                return _fail(
+                    framework,
+                    language,
+                    execution,
+                    f"{framework} is not installed in the approved execution environment",
+                )
             if "CATCH_FRAMEWORK_LAUNCH_FAILED" in execution.stderr:
-                return _fail(framework, language, execution, f"{framework} could not launch within the execution limits")
-            return _fail(framework, language, execution, "No valid structured JavaScript test report received; check framework availability and configuration")
+                return _fail(
+                    framework,
+                    language,
+                    execution,
+                    f"{framework} could not launch within the execution limits",
+                )
+            return _fail(
+                framework,
+                language,
+                execution,
+                "No valid structured JavaScript test report received; check framework availability and configuration",
+            )
         tests, code = decoded
         if execution.exit_code != code:
-            return _fail(framework, language, execution, "Runner exit code does not match structured report")
+            return _fail(
+                framework,
+                language,
+                execution,
+                "Runner exit code does not match structured report",
+            )
     else:
         try:
             tests = _parse_go_json(execution.stdout)
         except (ValueError, TypeError, OverflowError):
-            return _fail(framework, language, execution, "No complete structured Go test report received")
+            return _fail(
+                framework,
+                language,
+                execution,
+                "No complete structured Go test report received",
+            )
     has_failures = any(item.outcome in ("failed", "error") for item in tests)
-    if (execution.exit_code == 0 and has_failures) or (execution.exit_code != 0 and not has_failures):
-        return _fail(framework, language, execution, "Test results do not agree with execution status")
+    if (execution.exit_code == 0 and has_failures) or (
+        execution.exit_code != 0 and not has_failures
+    ):
+        return _fail(
+            framework,
+            language,
+            execution,
+            "Test results do not agree with execution status",
+        )
     return FrameworkResult(framework, language, execution, tests, True)

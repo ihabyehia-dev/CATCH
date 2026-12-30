@@ -242,10 +242,18 @@ class DockerBackend:
             "--pids-limit",
             str(budget.max_processes),
             "--tmpfs",
-            ("/tmp:rw,noexec,nosuid,nodev,size=256m" if self.image in (_NODE_IMAGE, _GO_IMAGE) else "/tmp:rw,noexec,nosuid,nodev,size=64m"),
+            (
+                "/tmp:rw,noexec,nosuid,nodev,size=256m"
+                if self.image in (_NODE_IMAGE, _GO_IMAGE)
+                else "/tmp:rw,noexec,nosuid,nodev,size=64m"
+            ),
             # Go must execute compiled test binaries. Its separate exec-enabled
             # scratch space is private to this one offline, restricted container.
-            *(["--tmpfs", "/build:rw,exec,nosuid,nodev,size=512m"] if self.image == _GO_IMAGE else []),
+            *(
+                ["--tmpfs", "/build:rw,exec,nosuid,nodev,size=512m"]
+                if self.image == _GO_IMAGE
+                else []
+            ),
             "--mount",
             f"type=volume,source={volume},target=/workspace,readonly",
             "--workdir",

@@ -38,20 +38,28 @@ class StubBackend:
 def javascript_report(*, status: str = "passed") -> dict:
     return {
         "numTotalTests": 1,
-        "testResults": [{
-            "name": "/workspace/example.test.js",
-            "assertionResults": [{
-                "fullName": "adds correctly",
-                "status": status,
-                "duration": 12,
-                "failureMessages": ["expected 2 but received 3"] if status == "failed" else [],
-            }],
-        }],
+        "testResults": [
+            {
+                "name": "/workspace/example.test.js",
+                "assertionResults": [
+                    {
+                        "fullName": "adds correctly",
+                        "status": status,
+                        "duration": 12,
+                        "failureMessages": ["expected 2 but received 3"]
+                        if status == "failed"
+                        else [],
+                    }
+                ],
+            }
+        ],
     }
 
 
 def test_detects_declared_frameworks_without_execution(tmp_path: Path):
-    (tmp_path / "package.json").write_text(json.dumps({"devDependencies": {"vitest": "*", "jest": "*"}}))
+    (tmp_path / "package.json").write_text(
+        json.dumps({"devDependencies": {"vitest": "*", "jest": "*"}})
+    )
     (tmp_path / "go.mod").write_text("module example.test/foo\n")
     (tmp_path / "Cargo.toml").write_text("[package]\nname='foo'\n")
     result = {item.framework: item for item in detect_frameworks(tmp_path)}
@@ -100,11 +108,21 @@ def test_go_rejects_unfinished_run():
 
 def test_run_js_with_structured_report_and_backend(tmp_path: Path):
     (tmp_path / "package.json").write_text('{"devDependencies":{"jest":"30.0.5"}}')
-    envelope = {"schema_version": 1, "exit_code": 1, "report": javascript_report(status="failed")}
-    stdout = "\nCATCH_FRAMEWORK_REPORT_START_V1\n" + json.dumps(envelope) + "\nCATCH_FRAMEWORK_REPORT_END_V1\n"
-    backend = StubBackend(ExecutionResult(
-        outcome=ExecutionOutcome.FAILED, exit_code=1, stdout=stdout, backend="stub"
-    ))
+    envelope = {
+        "schema_version": 1,
+        "exit_code": 1,
+        "report": javascript_report(status="failed"),
+    }
+    stdout = (
+        "\nCATCH_FRAMEWORK_REPORT_START_V1\n"
+        + json.dumps(envelope)
+        + "\nCATCH_FRAMEWORK_REPORT_END_V1\n"
+    )
+    backend = StubBackend(
+        ExecutionResult(
+            outcome=ExecutionOutcome.FAILED, exit_code=1, stdout=stdout, backend="stub"
+        )
+    )
     result = run_framework(backend, tmp_path, "jest")
     assert result.report_complete is True
     assert result.counts["failed"] == 1
@@ -114,10 +132,14 @@ def test_run_js_with_structured_report_and_backend(tmp_path: Path):
 
 def test_js_fail_closed_on_missing_report(tmp_path: Path):
     (tmp_path / "package.json").write_text('{"devDependencies":{"vitest":"3.2.4"}}')
-    backend = StubBackend(ExecutionResult(
-        outcome=ExecutionOutcome.FAILED, exit_code=7,
-        stderr="CATCH_FRAMEWORK_TOOLCHAIN_MISSING", backend="stub"
-    ))
+    backend = StubBackend(
+        ExecutionResult(
+            outcome=ExecutionOutcome.FAILED,
+            exit_code=7,
+            stderr="CATCH_FRAMEWORK_TOOLCHAIN_MISSING",
+            backend="stub",
+        )
+    )
     result = run_framework(backend, tmp_path, "vitest")
     assert not result.report_complete
     assert result.counts["passed"] == 0
@@ -126,9 +148,11 @@ def test_js_fail_closed_on_missing_report(tmp_path: Path):
 
 def test_js_fail_closed_on_truncation(tmp_path: Path):
     (tmp_path / "package.json").write_text('{"devDependencies":{"jest":"30"}}')
-    backend = StubBackend(ExecutionResult(
-        outcome=ExecutionOutcome.FAILED, exit_code=1, output_truncated=True
-    ))
+    backend = StubBackend(
+        ExecutionResult(
+            outcome=ExecutionOutcome.FAILED, exit_code=1, output_truncated=True
+        )
+    )
     result = run_framework(backend, tmp_path, "jest")
     assert not result.report_complete
     assert "truncated" in result.error
@@ -136,9 +160,13 @@ def test_js_fail_closed_on_truncation(tmp_path: Path):
 
 def test_rejects_unsupported_or_unannounced_framework(tmp_path: Path):
     with pytest.raises(ValueError):
-        run_framework(StubBackend(ExecutionResult(ExecutionOutcome.SUCCESS)), tmp_path, "cargo")
+        run_framework(
+            StubBackend(ExecutionResult(ExecutionOutcome.SUCCESS)), tmp_path, "cargo"
+        )
     with pytest.raises(ValueError):
-        run_framework(StubBackend(ExecutionResult(ExecutionOutcome.SUCCESS)), tmp_path, "jest")
+        run_framework(
+            StubBackend(ExecutionResult(ExecutionOutcome.SUCCESS)), tmp_path, "jest"
+        )
 
 
 def test_local_requires_trust(tmp_path: Path):
@@ -169,7 +197,13 @@ def test_go_package_failure_without_test_is_an_error():
 
 
 def test_bad_envelope_is_incomplete():
-    assert _decode_js("\nCATCH_FRAMEWORK_REPORT_START_V1\n{}\nCATCH_FRAMEWORK_REPORT_END_V1\n") is None
+    assert (
+        _decode_js(
+            "\nCATCH_FRAMEWORK_REPORT_START_V1\n{}\nCATCH_FRAMEWORK_REPORT_END_V1\n"
+        )
+        is None
+    )
+
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js unavailable")
 def test_real_node_transport_with_simulated_jest_cli(tmp_path: Path):
