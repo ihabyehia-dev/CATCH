@@ -20,7 +20,7 @@ def archive(files: dict[str, str]) -> bytes:
     return buffer.getvalue()
 
 
-@pytest.fixture()
+@pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "WORKSPACE", tmp_path)
     monkeypatch.setattr(server, "PROJECTS_DIR", tmp_path / "projects")
@@ -126,7 +126,8 @@ def test_project_rename_persists(client):
     assert response.status_code == 200, response.text
     assert response.json()['name'] == 'My Python service'
     server.PROJECTS.clear()
-    server.REPORTS.clear(); server.load_existing()
+    server.REPORTS.clear()
+    server.load_existing()
     assert client.get('/api/projects/' + pid).json()['name'] == 'My Python service'
 
 
@@ -212,11 +213,14 @@ def test_reports_escape_html_and_serialize_junit(client):
     server.JOBS[jid] = record
     html = client.get('/api/jobs/' + jid + '/report.html')
     assert html.status_code == 200
-    assert '<script>' not in html.text and '&lt;script&gt;' in html.text
-    assert '<img' not in html.text and '&lt;img' in html.text
+    assert '<script>' not in html.text
+    assert '&lt;script&gt;' in html.text
+    assert '<img' not in html.text
+    assert '&lt;img' in html.text
     junit = client.get('/api/jobs/' + jid + '/junit.xml')
     assert junit.status_code == 200
-    assert b'<testsuite ' in junit.content and b'failures="1"' in junit.content
+    assert b'<testsuite ' in junit.content
+    assert b'failures="1"' in junit.content
 
 
 def test_csv_formula_injection_escaped(client):
@@ -266,7 +270,8 @@ def test_real_engine_coverage_path_is_wired_without_running_host_code(client, mo
     assert response.status_code == 202
     jid = response.json()['job_id']
     job = client.get('/api/jobs/' + jid).json()
-    assert job['status'] == 'completed' and job['kind'] == 'coverage'
+    assert job['status'] == 'completed'
+    assert job['kind'] == 'coverage'
     assert job['report']['percent'] == 72.5
     assert observed == [('docker', str(server.PROJECTS_DIR / pid / 'source'), False)]
 
@@ -283,9 +288,11 @@ def test_mutation_engine_is_wired_with_bounded_budgets(client, monkeypatch):
                            json={'max_mutants': 4, 'max_per_file': 2, 'timeout_seconds': 12})
     assert response.status_code == 202
     job = client.get('/api/jobs/' + response.json()['job_id']).json()
-    assert job['status'] == 'completed' and job['report']['score'] == 80.0
+    assert job['status'] == 'completed'
+    assert job['report']['score'] == 80.0
     assert observed[0]['max_mutants'] == 4
-    assert observed[0]['workers'] == 1 and observed[0]['trusted_local'] is False
+    assert observed[0]['workers'] == 1
+    assert observed[0]['trusted_local'] is False
     assert client.post('/api/projects/' + pid + '/mutations',
                        json={'max_mutants': 10000}).status_code == 422
 
@@ -334,7 +341,8 @@ def test_source_revision_tracks_actual_content_and_survives_restart(client):
     assert response.status_code == 200, response.text
     updated = client.get('/api/projects/' + pid).json()['source_sha256']
     assert updated != original
-    server.PROJECTS.clear(); server.REPORTS.clear()
+    server.PROJECTS.clear()
+    server.REPORTS.clear()
     server.load_existing()
     assert client.get('/api/projects/' + pid).json()['source_sha256'] == updated
 

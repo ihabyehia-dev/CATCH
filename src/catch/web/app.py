@@ -17,22 +17,22 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path, PurePosixPath
-from typing import Annotated, Any
-from xml.etree import ElementTree as ET
+from typing import Annotated, Any, cast
 from uuid import uuid4
+from xml.etree import ElementTree as ET
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from catch.lens import analyze_repository
-from catch.runtime.backends.docker import DockerBackend
-from catch.runtime.models import ExecutionBudget
-from catch.testing.pytest_adapter import run_pytest
-from catch.scope.coverage import run_coverage
-from catch.mutator.engine import run_mutation
 from catch.intelligence.provider import OllamaProvider, ProviderError
 from catch.intelligence.tasks import run_ai_task
+from catch.lens import analyze_repository
+from catch.mutator.engine import run_mutation
+from catch.runtime.backends.docker import DockerBackend
+from catch.runtime.models import ExecutionBudget
+from catch.scope.coverage import run_coverage
+from catch.testing.pytest_adapter import run_pytest
 
 app = FastAPI(title="CATCH Web V2", version="0.7.0")
 MAX_UPLOAD = 25 * 1024 * 1024
@@ -129,7 +129,7 @@ def tree_revision(source: Path) -> str:
 
 
 def analyze_project(path: Path) -> dict[str, Any]:
-    return json.loads(json.dumps(asdict(analyze_repository(path)), default=str))
+    return cast(dict[str, Any], json.loads(json.dumps(asdict(analyze_repository(path)), default=str)))
 
 
 def save_json(path: Path, data: dict[str, Any]) -> None:
@@ -241,16 +241,18 @@ def execute_job(job_id: str, project_id: str) -> None:
             )
             complete = result.report_complete
             error = result.error
+            result_report = result.to_dict()
         elif kind == "coverage":
-            result = run_coverage(
+            coverage_result = run_coverage(
                 backend, source, budget=budget, trusted_local=False,
                 python_executable="python",
             )
-            complete = result.report_complete
-            error = result.error
+            complete = coverage_result.report_complete
+            error = coverage_result.error
+            result_report = coverage_result.to_dict()
         elif kind == "mutation":
             options = job.get("mutation_options") or {}
-            result = run_mutation(
+            mutation_result = run_mutation(
                 backend, source, budget=budget, trusted_local=False,
                 python_executable="python",
                 max_mutants=options.get("max_mutants", 8),
@@ -258,12 +260,13 @@ def execute_job(job_id: str, project_id: str) -> None:
                 timeout_seconds=options.get("timeout_seconds", 30),
                 workers=1,
             )
-            complete = bool(result.baseline_ok and not result.error)
-            error = result.error or ("Mutation baseline did not pass." if not result.baseline_ok else "")
+            complete = bool(mutation_result.baseline_ok and not mutation_result.error)
+            error = mutation_result.error or ("Mutation baseline did not pass." if not mutation_result.baseline_ok else "")
+            result_report = mutation_result.to_dict()
         else:
             raise ValueError("Unsupported job type")
         with LOCK:
-            job["report"] = result.to_dict()
+            job["report"] = result_report
             job["finished_at"] = time.time()
             job["duration_seconds"] = job["finished_at"] - job["started_at"]
             job["status"] = "completed" if complete else "error"
@@ -561,13 +564,15 @@ def _debug_context(project_id: str, job_id: str, test_nodeid: str | None) -> str
         report = job.get("report")
         if not isinstance(report, dict):
             raise HTTPException(status_code=409, detail="No test report is available for this run.")
-        tests = report.get("tests") if isinstance(report.get("tests"), list) else []
+        raw_tests = report.get("tests")
+        tests = raw_tests if isinstance(raw_tests, list) else []
         failed = [t for t in tests if isinstance(t, dict) and t.get("outcome") in ("failed", "error")]
         if test_nodeid:
             failed = [t for t in failed if t.get("nodeid") == test_nodeid]
             if not failed:
                 raise HTTPException(status_code=409, detail="The selected failed test is not in this run.")
-        execution = report.get("execution") if isinstance(report.get("execution"), dict) else {}
+        raw_execution = report.get("execution")
+        execution = raw_execution if isinstance(raw_execution, dict) else {}
         if not failed and not (job.get("error") or report.get("error") or execution.get("exit_code")):
             raise HTTPException(status_code=409, detail="This test run has no failures to explain.")
         # Make an immutable snapshot while holding the lock; no files are modified.
@@ -702,7 +707,7 @@ def get_job(job_id: str) -> dict[str, Any]:
         job = JOBS.get(job_id)
         if job is None:
             raise HTTPException(status_code=404, detail="Job not found.")
-        return json.loads(json.dumps(job))
+        return cast(dict[str, Any], json.loads(json.dumps(job)))
 
 
 @app.get("/api/jobs/{job_id}/report")
