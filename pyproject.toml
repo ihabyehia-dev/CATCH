@@ -69,4 +69,4 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
 
 [tool.setuptools.package-data]
-catch = ["py.typed"]
+catch = ["py.typed", "testing/js_driver.js", "web/multilanguage.html"]
