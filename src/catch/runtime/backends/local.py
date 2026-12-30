@@ -1,6 +1,8 @@
 import os
 import subprocess
+import tempfile
 import time
+from pathlib import Path
 from threading import Thread
 from typing import BinaryIO
 
@@ -71,6 +73,22 @@ class LocalBackend:
                     "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
                     "PYTHONDONTWRITEBYTECODE": "1",
                     "PYTHONPATH": str(request.root / "src"),
+                }
+            )
+        if request.argv[:2] == ("go", "test"):
+            # A trusted local Go run must not download modules or toolchains.
+            # The default sanitized environment intentionally has no HOME.
+            environment_overrides.update(
+                {
+                    "GOPROXY": "off",
+                    "GOSUMDB": "off",
+                    "GOTOOLCHAIN": "local",
+                    "GOCACHE": str(
+                        Path(tempfile.gettempdir()) / "catch-go-build-cache"
+                    ),
+                    "GOMODCACHE": str(
+                        Path(tempfile.gettempdir()) / "catch-go-module-cache"
+                    ),
                 }
             )
         environment = controlled_environment(

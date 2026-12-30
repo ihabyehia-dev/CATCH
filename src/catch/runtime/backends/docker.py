@@ -21,15 +21,21 @@ from catch.runtime.models import ExecutionRequest, ExecutionResult
 
 _IMAGE = "python:3.12-slim"
 _PYTEST_IMAGE = "catch-pytest:3.12"
-_ALLOWED_IMAGES = frozenset((_IMAGE, _PYTEST_IMAGE))
+_NODE_IMAGE = "catch-node:22"
+_GO_IMAGE = "catch-go:1.25"
+_ALLOWED_IMAGES = frozenset((_IMAGE, _PYTEST_IMAGE, _NODE_IMAGE, _GO_IMAGE))
 _DOCKER_TIMEOUT = 30
 _PREPARATION_TIMEOUT = 120
 
 _INITIALIZE_SCRIPT = "import os; os.chown('/workspace', 65532, 65532)"
 _PREPARE_SCRIPT = (
-    "import sys, tarfile; "
+    "import os, sys, tarfile; "
     "archive = tarfile.open(fileobj=sys.stdin.buffer, mode='r|'); "
-    "archive.extractall('/workspace', filter='data')"
+    "archive.extractall('/workspace', filter='data'); "
+    "toolchain = '/opt/catch/node_modules'; "
+    "local = '/workspace/node_modules'; "
+    "os.symlink(toolchain, local) if os.path.isdir(toolchain) "
+    "and not os.path.lexists(local) else None"
 )
 
 
@@ -236,7 +242,18 @@ class DockerBackend:
             "--pids-limit",
             str(budget.max_processes),
             "--tmpfs",
-            "/tmp:rw,noexec,nosuid,nodev,size=64m",
+            (
+                "/tmp:rw,noexec,nosuid,nodev,size=256m"
+                if self.image in (_NODE_IMAGE, _GO_IMAGE)
+                else "/tmp:rw,noexec,nosuid,nodev,size=64m"
+            ),
+            # Go must execute compiled test binaries. Its separate exec-enabled
+            # scratch space is private to this one offline, restricted container.
+            *(
+                ["--tmpfs", "/build:rw,exec,nosuid,nodev,size=512m"]
+                if self.image == _GO_IMAGE
+                else []
+            ),
             "--mount",
             f"type=volume,source={volume},target=/workspace,readonly",
             "--workdir",

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>CATCH V4 - Multi-language test execution</title>
+<style>
+:root {font-family:Inter,ui-sans-serif,system-ui,Arial;background:#0b0f18;color:#eef2f9}
+* {box-sizing:border-box}
+body {margin:0;min-height:100vh}
+main {max-width:1120px;margin:auto;padding:28px 20px 60px}
+a{color:#e9c06a}
+header{border-bottom:1px solid #263448;padding-bottom:23px;margin-bottom:30px}
+h1{font-size:clamp(26px,4vw,42px);margin:12px 0 8px;letter-spacing:-.04em}
+h2{font-size:19px;margin:0 0 16px}
+p{color:#aab8cc;line-height:1.55}
+.eyebrow{color:#f0c87a;font-size:12px;letter-spacing:.13em;font-weight:800}
+.panel{background:#151c29;border:1px solid #303d50;border-radius:16px;padding:24px;margin-bottom:20px}
+.controls{display:grid;grid-template-columns:2fr 1.3fr auto;gap:12px;align-items:end}
+label{display:block;color:#bac9dc;font-size:13px;margin-bottom:8px}
+select,button{font:inherit;border-radius:10px;padding:11px 14px;min-height:44px}
+select{background:#0c1320;color:#fff;border:1px solid #42516a;width:100%;min-width:0}
+button{border:1px solid #cba45d;color:#141b27;background:#e8bb6a;font-weight:800;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0}
+.metric{border-radius:12px;background:#101625;border:1px solid #293445;padding:14px}
+.metric strong{display:block;font-size:29px;margin:5px 0}.metric span{font-size:12px;color:#aab8cc}
+small{color:#aab8cc}
+#status{margin:12px 0 0;min-height:26px}
+#tests{list-style:none;padding:0;margin:0}
+#tests li{padding:15px 0;border-bottom:1px solid #2b3546;overflow-wrap:anywhere}
+#tests li:last-child{border-bottom:0}
+.test-name{font-weight:650}.status{display:inline-block;margin-right:12px;border-radius:7px;padding:4px 8px;background:#253148;font-size:12px}
+.status-passed{color:#8be6b3}.status-failed,.status-error{color:#ff9c99}.status-skipped{color:#edcc8b}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d4dbe7;background:#0d1320;padding:12px;border-radius:8px;max-height:280px;overflow:auto}
+.note{margin-top:16px;font-size:13px;color:#b9c4d2}
+@media(max-width:720px){.controls{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="eyebrow">CATCH / EXPERIMENTAL MULTI-LANGUAGE</div>
+<h1>Test any supported project</h1>
+<p>Real framework results, Docker-isolated execution, and no automatic dependency downloads. <a href="http://127.0.0.1:5173/">Return to CATCH</a>.</p>
+</header>
+<section class="panel" aria-label="Project selection"><h2>Execution</h2>
+<div class="controls">
+<div><label for="project">Project</label><select id="project"><option>Loading...</option></select></div>
+<div><label for="framework">Framework</label><select id="framework"><option>Select a project</option></select></div>
+<div><button id="run" disabled>Run tests</button></div>
+</div><div id="status" role="status" aria-live="polite"></div>
+<div class="note" id="note"></div>
+</section>
+<section class="panel" aria-label="Test result summary"><h2>Execution results</h2>
+<div class="metrics"><div class="metric"><span>Passed</span><strong id="passed">—</strong></div><div class="metric"><span>Failed</span><strong id="failed">—</strong></div><div class="metric"><span>Skipped</span><strong id="skipped">—</strong></div><div class="metric"><span>Errors</span><strong id="errors">—</strong></div></div>
+<small id="execution">No test run selected</small></section>
+<section class="panel"><h2>Individual tests</h2><ul id="tests"><li>No results yet</li></ul></section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let activeJob = null;
+let timer = null;
+const api = async (url, options) => {
+  const response = await fetch(url, {cache:'no-store',...options});
+  const body = await response.json();
+  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : `HTTP ${response.status}`);
+  return body;
+};
+const status = message => { $('status').textContent = message; };
+const fill = (selector, items, placeholder, value, label) => {
+  const element = $(selector);
+  element.replaceChildren();
+  if (!items.length) { const option=document.createElement('option');option.textContent=placeholder;option.value='';element.append(option);return; }
+  for(const item of items){const option=document.createElement('option');option.value=value(item);option.textContent=label(item);element.append(option);}
+};
+const reset = () => {
+  for(const key of ['passed','failed','skipped','errors']) $(key).textContent='—';
+  $('tests').replaceChildren();
+  $('execution').textContent='No test run selected';
+};
+async function loadProjects(){
+  try{
+    const data=await api('/api/projects');
+    fill('project', data.projects||[], 'Upload a project in the main CATCH interface', x=>x.project_id, x=>x.name);
+    await loadFrameworks();
+  }catch(error){status(`Unable to load projects: ${error.message}`);}
+}
+async function loadFrameworks(){
+  if(timer) clearTimeout(timer); timer=null; activeJob=null; reset();
+  const project=$('project').value;
+  $('run').disabled=true;
+  if(!project){fill('framework',[],'No project',x=>x,x=>x);return;}
+  try{
+    const data=await api(`/api/projects/${encodeURIComponent(project)}/frameworks`);
+    const list=(data.frameworks||[]).filter(x=>x.runnable);
+    fill('framework',list,'No runnable adapters detected',x=>x.framework,x=>`${x.framework} — ${x.language}`);
+    $('run').disabled=!list.length;
+    $('note').textContent=data.note||'';
+    const unsupported=(data.frameworks||[]).filter(x=>!x.runnable).map(x=>x.framework);
+    status(unsupported.length?`Detected but not yet implemented: ${unsupported.join(', ')}`:'Ready to run supported framework tests.');
+  }catch(error){status(error.message);}
+}
+function display(job){
+  if(!job.report){status(job.error || `Execution: ${job.status}`);return;}
+  const report=job.report;
+  const counts=report.counts||{};
+  for(const key of ['passed','failed','skipped','errors']) $(key).textContent=counts[key==='errors'?'error':key]??0;
+  const execution=report.execution||{};
+  $('execution').textContent=`${report.framework||job.kind} | ${execution.backend||'—'} | exit code ${execution.exit_code??'—'} | ${Number(execution.duration_seconds||0).toFixed(2)}s | complete: ${!!report.report_complete}`;
+  const tests=$('tests');tests.replaceChildren();
+  for(const item of (report.tests||[]).slice(0,300)){
+    const li=document.createElement('li');
+    const pill=document.createElement('span');pill.className=`status status-${item.outcome}`;pill.textContent=item.outcome;
+    const name=document.createElement('span');name.className='test-name';name.textContent=item.nodeid;
+    li.append(pill,name);
+    if(item.message){const pre=document.createElement('pre');pre.textContent=item.message;li.append(pre);}
+    tests.append(li);
+  }
+  if(!tests.children.length){const li=document.createElement('li');li.textContent='No individual test cases reported';tests.append(li);}
+  status(report.report_complete ? `${job.status}: ${report.framework} report received` : `Incomplete report: ${report.error||job.error||'Runner error'}`);
+}
+async function poll(id){
+  try{
+    const job=await api(`/api/jobs/${encodeURIComponent(id)}`);
+    if(activeJob!==id)return;
+    display(job);
+    if(job.status==='running'||job.status==='queued')timer=setTimeout(()=>poll(id),1400);
+    else $('run').disabled=false;
+  }catch(error){status(`Could not load job: ${error.message}`);$('run').disabled=false;}
+}
+async function run(){
+  const project=$('project').value;const framework=$('framework').value;
+  if(!project||!framework)return;
+  if(timer)clearTimeout(timer);
+  $('run').disabled=true;reset();status(`Queuing ${framework} tests...`);
+  try{
+    const job=await api(`/api/projects/${encodeURIComponent(project)}/run-framework`,{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({framework})
+    });
+    activeJob=job.job_id;poll(job.job_id);
+  }catch(error){status(error.message);$('run').disabled=false;}
+}
+$('project').addEventListener('change',loadFrameworks);
+$('run').addEventListener('click',run);
+loadProjects();
+</script>
+</body></html>
